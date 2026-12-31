@@ -133,8 +133,8 @@ test('equal adjusted scores are still separated by time', async () => {
  * or per found/identified victim (2026E).
  * teams: { name: [{ score, round, group, min, adjustment, rescueOrder, nl, lops }] }
  */
-async function setupLine(league, settings, teams) {
-  const comp = await models.competition.create({ name: `line-rank-${Math.random()}`, leagues: [{ league, rule: league === 'LineNL' ? '2026E' : '2026', ...settings }] });
+async function setupLine(league, settings, teams, rule = league === 'LineNL' ? '2026E' : '2026') {
+  const comp = await models.competition.create({ name: `line-rank-${Math.random()}`, leagues: [{ league, rule, ...settings }] });
   const rounds = {};
   for (const name of ['R1', 'R2', 'R3']) rounds[name] = await models.round.create({ competition: comp._id, name });
   for (const [teamName, runs] of Object.entries(teams)) {
@@ -192,6 +192,17 @@ test('line entry: victims are split into identified live/dead and unidentified',
   });
   const body = await getLineRanking(comp, 'LineNL');
   assert.deepStrictEqual(body.ranking[0].gameSum.victims, { live: 1, dead: 1, unknown: 1 });
+});
+
+test('line 2024E: rescued victims are counted in rescue order without zones', async () => {
+  const comp = await setupLine('LineNL', { mode: 'SUM_OF_BEST_N_GAMES', num: 1 }, {
+    A: [{ score: 20, round: 'R1', rescueOrder: [{ victimType: 'LIVE' }, { victimType: 'DEAD' }] }],
+  }, '2024E');
+  const body = await getLineRanking(comp, 'LineNL');
+  assert.deepStrictEqual(
+    body.ranking[0].gameSum.victims.map((v) => [v.victimType, v.count]),
+    [['LIVE', 1], ['DEAD', 1]]
+  );
 });
 
 test('line: normalised mean is relative to the best run in each group', async () => {

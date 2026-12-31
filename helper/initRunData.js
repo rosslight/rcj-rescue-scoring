@@ -16,6 +16,17 @@ module.exports.initLine = async function (run, rule, scored = false) {
       scoredItems: []
     }));
 
+    // The 2024 Entry rules score a whole ramp once, at its final inclined tile.
+    // Only create that scoring item there so judge and run views show the same rule.
+    const rampIndexes = new Set();
+    if (rule == '2024E') {
+      for (let m of map.tiles) {
+        if (m.items.rampPoints) {
+          for (let i of m.index) rampIndexes.add(i);
+        }
+      }
+    }
+
     for (let m of map.tiles) {
       for (let i of m.index) {
         // Obstacle
@@ -63,8 +74,8 @@ module.exports.initLine = async function (run, rule, scored = false) {
           })
         }
 
-        // Ramp points
-        if (m.items.rampPoints) {
+        // Ramp points (2024 Entry has one scoring item at the end of each ramp)
+        if (m.items.rampPoints && (rule != '2024E' || !rampIndexes.has(i + 1))) {
           run.tiles[i].scoredItems.push({
             item: "ramp",
             scored: scored,
@@ -87,8 +98,8 @@ module.exports.initLine = async function (run, rule, scored = false) {
     // Init LoPs Backet
     run.LoPs = new Array(checkPointCount + 1).fill(0);
 
-    // NL Victim Backet
-    if (run.isNL) {
+    // NL Victim Backet (2024 Entry uses rescue order and multipliers instead)
+    if (run.isNL && rule != '2024E') {
       run.nl.liveVictim = new Array(map.victims.live).fill({
         "found": scored,
         "identified": scored

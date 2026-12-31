@@ -33,10 +33,10 @@ after(async () => {
 const admin = { superDuperAdmin: true, competitions: [] };
 const outsider = { superDuperAdmin: false, competitions: [] };
 
-async function createCompetition() {
+async function createCompetition(lineRule = '2026', lineEntryRule = '2026E') {
   return models.competition.create({
     name: `api-${Math.random()}`,
-    leagues: [{ league: 'Maze', rule: '2026' }, { league: 'MazeNL', rule: '2026E' }, { league: 'Line', rule: '2026' }, { league: 'LineNL', rule: '2026E' }],
+    leagues: [{ league: 'Maze', rule: '2026' }, { league: 'MazeNL', rule: '2026E' }, { league: 'Line', rule: lineRule }, { league: 'LineNL', rule: lineEntryRule }],
   });
 }
 
@@ -137,8 +137,8 @@ describe('maze runs', () => {
 
 describe('line runs', () => {
   /** A two-tile line map (start + gap) and an unscored run on it. */
-  async function createLineRun(league) {
-    const comp = await createCompetition();
+  async function createLineRun(league, lineRule = '2026', lineEntryRule = '2026E') {
+    const comp = await createCompetition(lineRule, lineEntryRule);
     const [plain, gap] = await Promise.all([
       models.tileType.findOne({ gaps: 0, intersections: 0, seesaw: 0 }).lean(),
       models.tileType.findOne({ gaps: { $gt: 0 }, intersections: 0 }).lean(),
@@ -200,6 +200,43 @@ describe('line runs', () => {
     const stored = await models.lineRun.findById(run).lean();
     assert.strictEqual(stored.raw_score, 15);
     assert.strictEqual(stored.score, Math.round(15 * 1.4 ** 3));
+  });
+
+  test('PUT stores the 2027 evacuation-zone exit and applies both exit awards', async () => {
+    lineApi.setUser(admin);
+    const run = await createLineRun('Line', '2027');
+    const res = await lineApi.request('PUT', `/api/runs/line/${run}`, {
+      tiles: gapScored,
+      LoPs: [20],
+      evacuationZoneExit: true,
+      exitBonus: true,
+    });
+    assert.strictEqual(res.status, 200);
+    const stored = await models.lineRun.findById(run).lean();
+    // gap 10 + evacuation-zone exit 30 + minimum goal bonus 10 + start 5
+    assert.strictEqual(stored.evacuationZoneExit, true);
+    assert.strictEqual(stored.raw_score, 55);
+    assert.strictEqual(stored.score, 55);
+  });
+
+  test('PUT scores 2024E rescue order without additive victims or a start award', async () => {
+    lineApi.setUser(admin);
+    const run = await createLineRun('LineNL', '2026', '2024E');
+    const res = await lineApi.request('PUT', `/api/runs/line/${run}`, {
+      tiles: gapScored,
+      rescueOrder: [{ victimType: 'LIVE' }, { victimType: 'DEAD' }],
+      nl: {
+        liveVictim: [{ found: true, identified: true }, { found: true, identified: true }],
+        deadVictim: [{ found: true, identified: true }],
+      },
+    });
+    assert.strictEqual(res.status, 200);
+    const stored = await models.lineRun.findById(run).lean();
+    // gap 10, no start award; LIVE x1.4 followed by DEAD x1.4
+    assert.strictEqual(stored.raw_score, 10);
+    assert.strictEqual(stored.multiplier, 1.4 ** 2);
+    assert.strictEqual(stored.score, 20);
+    assert.strictEqual(stored.rescueOrder.length, 2);
   });
 
   test('PUTs that arrive together are all saved, one over the other', async () => {

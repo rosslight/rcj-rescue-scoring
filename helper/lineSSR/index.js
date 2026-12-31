@@ -1,7 +1,9 @@
 const logger = require('../../config/logger').mainLogger;
 
 const ssrModules = {
-  '2026': require('./2026')
+  '2024E': require('./2024E'),
+  '2026': require('./2026'),
+  '2027': require('./2027')
 };
 
 function getSSR(rule = '2026') {

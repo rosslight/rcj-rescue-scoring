@@ -4,7 +4,8 @@
     "id": "Line",
     "name": "Rescue Line",
     "rules": [
-      "2026"
+      "2026",
+      "2027"
     ]
   },
   {
@@ -12,6 +13,7 @@
     "id": "LineNL",
     "name": "Rescue Line Entry",
     "rules": [
+      "2024E",
       "2026E"
     ]
   },

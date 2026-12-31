@@ -2,10 +2,10 @@
 const competitionDb = require('../../models/competition');
 const { lineMap, tileType } = require('../../models/lineMap');
 
-async function createCompetition(name = `comp-${Math.random()}`) {
+async function createCompetition(name = `comp-${Math.random()}`, lineRule = '2026', lineEntryRule = '2026E') {
   return competitionDb.competition.create({
     name,
-    leagues: [{ league: 'Maze', rule: '2026' }, { league: 'MazeNL', rule: '2026E' }, { league: 'Line', rule: '2026' }, { league: 'LineNL', rule: '2026E' }],
+    leagues: [{ league: 'Maze', rule: '2026' }, { league: 'MazeNL', rule: '2026E' }, { league: 'Line', rule: lineRule }, { league: 'LineNL', rule: lineEntryRule }],
   });
 }
 

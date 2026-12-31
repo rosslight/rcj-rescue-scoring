@@ -210,7 +210,8 @@ adminRouter.get('/:map/maxScore', access.of(lineMap, 'params.map', ACCESSLEVELS.
           map: id,
           isNL: data.league == "LineNL",
           nl: {},
-          exitBonus: true
+          exitBonus: true,
+          evacuationZoneExit: true
         }, rule, true
       )
       res.status(200).send(scoreCalculator.calculateScore(run));
@@ -764,6 +765,7 @@ function handleExport(req, res) {
 
     const competitionName = maps[0].competition ? maps[0].competition.name : 'Competition';
     const leagueName = maps[0].league || 'League';
+    for (const map of maps) map.rule = rule;
 
     if (type === 'scoresheets') {
       return await scoreSheetPDFLine2.generateScoreSheetsFromMaps(res, maps, rule, true);

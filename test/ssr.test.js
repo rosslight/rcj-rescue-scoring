@@ -61,6 +61,30 @@ test('maze map draws a cognitive target as its rings, the inner ones smaller', a
   assert.ok(blue > red * 4 && blue < red * 14, `blue ${blue} to red ${red}`);
 });
 
+test('line 2027 and 2024E use their registered SSR modules', () => {
+  assert.strictEqual(lineSSR.getSSR('2027'), require('../helper/lineSSR/2027'));
+  assert.strictEqual(lineSSR.getSSR('2024E'), require('../helper/lineSSR/2024E'));
+});
+
+test('line 2024E map images mark intersections as scoring tiles', async () => {
+  const map = (intersections) => ({
+    width: 1, length: 1, height: 1, league: 'LineNL',
+    startTile: { x: -1, y: -1, z: -1 },
+    tiles: [{
+      x: 0, y: 0, z: 0, rot: 0, index: [0],
+      items: { obstacles: 0, speedbumps: 0, rampPoints: false },
+      tileType: { image: 'tile-0.png', gaps: 0, intersections, seesaw: 0 },
+    }],
+  });
+  const withIntersection = await lineSSR.generatePNG(map(1), '2024E');
+  const withoutIntersection = await lineSSR.generatePNG(map(0), '2024E');
+  assert.ok(!withIntersection.equals(withoutIntersection), 'the scoring index should be drawn for a 2024E intersection');
+
+  const entry2026With = await lineSSR.generatePNG(map(1), '2026E');
+  const entry2026Without = await lineSSR.generatePNG(map(0), '2026E');
+  assert.ok(entry2026With.equals(entry2026Without), '2026E behaviour must remain unchanged');
+});
+
 test('empty line map renders to PNG', async () => {
   const png = await lineSSR.generatePNG({ width: 1, length: 1, height: 1, tiles: [], startTile: { x: 0, y: 0, z: 0 } }, '2026');
   assert.ok(png.subarray(0, 8).equals(PNG_SIGNATURE));

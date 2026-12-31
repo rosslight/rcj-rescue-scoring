@@ -138,15 +138,15 @@ app.controller("MapAdminController", ['$scope', '$http', '$uibModal', function (
             if (settings.exportType === 'Targets') {
                 url += `&type=targets&paperSize=${settings.paperSize}&includeLetterVictims=${settings.includeLetterVictims}&includeCognitiveTargets=${settings.includeCognitiveTargets}`;
             } else if (settings.exportType === 'Scoresheets') {
-                url += `&type=scoresheets&rule=2026`;
+                url += `&type=scoresheets&rule=${$scope.league.rule}`;
             } else if (settings.exportType === 'Maps') {
-                url += `&type=maps&format=${settings.exportFormat.toLowerCase()}&paperSize=${settings.paperSize}`;
+                url += `&type=maps&format=${settings.exportFormat.toLowerCase()}&paperSize=${settings.paperSize}&rule=${$scope.league.rule}`;
                 
                 if (settings.exportFormat === 'PNG') {
                     // Trigger individual downloads for PNG
                     selectedIds.forEach(id => {
                         const link = document.createElement('a');
-                        link.href = `/api/maps/${$scope.league.type}/image/${id}`;
+                        link.href = `/api/maps/${$scope.league.type}/image/${id}?rule=${$scope.league.rule}`;
                         link.download = `${id}.png`;
                         link.style.display = 'none';
                         document.body.appendChild(link);

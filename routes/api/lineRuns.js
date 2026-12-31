@@ -76,7 +76,7 @@ publicRouter.get('/competition/:competitionId', access.anyone('shown as their st
     query.select('competition round team field status started startTime sign');
   } else {
     query.select(
-      'competition round team field map score raw_score multiplier time status started LoPs comment startTime sign rescueOrder nl group normalizationGroup exitBonus evacuationLevel kitLevel adjustment'
+      'competition round team field map score raw_score multiplier time status started LoPs comment startTime sign rescueOrder nl group normalizationGroup exitBonus evacuationZoneExit evacuationLevel kitLevel adjustment'
     );
   }
 
@@ -124,6 +124,7 @@ publicRouter.get('/competition/:competitionId', access.anyone('shown as their st
             delete run.rescueOrder;
             delete run.nl;
             delete run.exitBonus;
+            delete run.evacuationZoneExit;
             delete run.evacuationLevel;
             delete run.kitLevel;
           case 2:
@@ -161,9 +162,9 @@ publicRouter.get('/competition/:competitionId', access.anyone('shown as their st
 });
 
 /** Whether anything of the run has been recorded: points, a tile scored, a LoP, a rescue (which
- *  scores only as a multiplier), a victim found or the exit bonus. */
+ *  scores only as a multiplier), a victim found or an exit. */
 function isRecorded(run) {
-  if (run.score > 0 || run.exitBonus) return true;
+  if (run.score > 0 || run.exitBonus || run.evacuationZoneExit) return true;
   if ((run.LoPs || []).some((n) => n > 0)) return true;
   if ((run.rescueOrder || []).length) return true;
   const victims = [...((run.nl && run.nl.liveVictim) || []), ...((run.nl && run.nl.deadVictim) || [])];

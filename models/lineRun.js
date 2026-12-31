@@ -55,6 +55,7 @@ const lineRunSchema = new Schema({
     },
   },
   exitBonus         : {type: Boolean, default: false},
+  evacuationZoneExit: {type: Boolean, default: false},
   rescueOrder : [{
       victimType: {type: String, enum: VICTIM_TYPE},
       zoneType: {type: String, enum: ZONE_TYPE}

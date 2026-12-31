@@ -112,6 +112,18 @@ describe('line run initialisation', () => {
     assert.strictEqual(run.nl.deadVictim.length, 1);
   });
 
+  test('2024E run scores intersections and creates one ramp item at the ramp end', async () => {
+    const initRunData = require('../helper/initRunData');
+    const comp = await fixtures.createCompetition('line-2024E-init', '2026', '2024E');
+    const { id: map, intersections } = await fixtures.createLineMap(comp, 'LineNL');
+    const run = await initRunData.initLine({ map, started: false, isNL: true, nl: {} }, '2024E');
+    assert.ok(intersections > 0);
+    assert.deepStrictEqual(items(run), [[], ['intersection'], ['gap', 'obstacle'], ['checkpoint'], [], ['ramp']]);
+    assert.deepStrictEqual(run.rescueOrder, []);
+    assert.strictEqual(run.nl.liveVictim, undefined);
+    assert.strictEqual(run.nl.deadVictim, undefined);
+  });
+
   test('started runs are not re-initialised', async () => {
     const initRunData = require('../helper/initRunData');
     assert.strictEqual(await initRunData.initLine({ started: true }, '2026'), null);

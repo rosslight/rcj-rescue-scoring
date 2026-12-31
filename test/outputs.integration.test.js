@@ -49,8 +49,8 @@ const PDF = Buffer.from('%PDF');
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
 
 /** The map as the line editor sends it: tiles with their tile types. */
-async function lineEditorMap(league) {
-  const comp = await fixtures.createCompetition();
+async function lineEditorMap(league, lineRule = '2026', lineEntryRule = '2026E') {
+  const comp = await fixtures.createCompetition(undefined, lineRule, lineEntryRule);
   const { id } = await fixtures.createLineMap(comp, league);
   const map = await models.lineMap.findById(id).populate('tiles.tileType').lean();
   return { ...map, competitionName: 'Test', leagueName: league, paperSize: 'A4' };
@@ -76,6 +76,19 @@ async function mazeEditorMap() {
 test('line 2026 score sheet PDF', async () => {
   const map = await lineEditorMap('Line');
   await expectFile(await lineApi.request('POST', '/api/maps/line/scoresheet', { ...map, rule: '2026' }), 'pdf', PDF);
+});
+
+test('line 2027 score sheet and map images accept the 2027 rule', async () => {
+  const map = await lineEditorMap('Line', '2027');
+  await expectFile(await lineApi.request('POST', '/api/maps/line/scoresheet', { ...map, rule: '2027' }), 'pdf', PDF);
+  await expectFile(await lineApi.request('POST', '/api/maps/line/map-image-pdf', { ...map, rule: '2027' }), 'pdf', PDF);
+  await expectFile(await lineApi.request('POST', '/api/maps/line/map-image-png', { ...map, rule: '2027' }), 'png', PNG);
+});
+
+test('line 2024E map images accept the 2024E rule', async () => {
+  const map = await lineEditorMap('LineNL', '2026', '2024E');
+  await expectFile(await lineApi.request('POST', '/api/maps/line/map-image-pdf', { ...map, rule: '2024E' }), 'pdf', PDF);
+  await expectFile(await lineApi.request('POST', '/api/maps/line/map-image-png', { ...map, rule: '2024E' }), 'png', PNG);
 });
 
 test('line map image as PDF and PNG', async () => {

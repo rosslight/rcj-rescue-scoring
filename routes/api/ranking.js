@@ -122,7 +122,7 @@ publicRouter.get('/:competitionId/:leagueId', access.anyone('kept to the staff u
     teamRuns[e].gameSum.time.seconds %= 60;
 
     // Sum of the victims
-    if (teamRuns[e].games[0].isNL) { //NL
+    if (teamRuns[e].games[0].isNL && rankingSettings.rule != '2024E') { //NL
       teamRuns[e].gameSum.victims = {
         live: sum(bestRuns.map(run => run.nl.liveVictim.filter(l => l.found && l.identified).length)),
         dead: sum(bestRuns.map(run => run.nl.deadVictim.filter(l => l.found && l.identified).length)),
