@@ -50,6 +50,9 @@ section.rv-summary
     li(title="{{'common.league' | translate}}")
       i.fas.fa-route
       | {{league}}
+    li(ng-if="lineDirection && lineDirection != 'DEFAULT'" title='Announced Entry intersection direction')
+      i.fas.fa-directions
+      | Direction: {{lineDirection == 'LEFT' ? 'Left' : 'Right'}}
     li(title="{{'common.rule' | translate}}")
       i.fas.fa-book
       | #{rule}

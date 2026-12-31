@@ -20,24 +20,29 @@ async function lineTileTypes() {
 }
 
 /**
- * Six tiles in a row: start, intersection, gap with an obstacle, checkpoint, ramp, ramp.
- * Inserted directly so the tests control the tile order (index) instead of the path finder.
+ * Tiles in a row: start, intersection, gap with an obstacle, checkpoint, ramp, ramp.
+ * Entry tests can add the horizontal tile required after the ramp. Inserted directly
+ * so the tests control the tile order (index) instead of the path finder.
  */
-async function createLineMap(comp, league) {
+async function createLineMap(comp, league, options = {}) {
   const { plain, intersection, gap } = await lineTileTypes();
   const empty = { obstacles: 0, speedbumps: 0, rampPoints: false };
+  const tiles = [
+    { x: 0, y: 0, z: 0, rot: 0, tileType: plain._id, index: [0], items: empty },
+    { x: 1, y: 0, z: 0, rot: 0, tileType: intersection._id, index: [1], items: empty },
+    { x: 2, y: 0, z: 0, rot: 0, tileType: gap._id, index: [2], items: { ...empty, obstacles: 1 } },
+    { x: 3, y: 0, z: 0, rot: 0, tileType: plain._id, index: [3], items: empty, checkPoint: true },
+    { x: 4, y: 0, z: 0, rot: 0, tileType: plain._id, index: [4], items: { ...empty, rampPoints: true } },
+    { x: 5, y: 0, z: 0, rot: 0, tileType: plain._id, index: [5], items: { ...empty, rampPoints: true } },
+  ];
+  if (options.trailingHorizontal) {
+    tiles.push({ x: 6, y: 0, z: 0, rot: 0, tileType: plain._id, index: [6], items: empty });
+  }
   const { insertedId } = await lineMap.collection.insertOne({
     competition: comp._id, league, name: `line-${league}-${Math.random()}`, tileSet: comp._id, finished: true,
-    width: 6, length: 1, height: 1, indexCount: 6, victims: { live: 2, dead: 1 }, EvacuationAreaLoPIndex: 0,
+    width: tiles.length, length: 1, height: 1, indexCount: tiles.length, victims: { live: 2, dead: 1 }, EvacuationAreaLoPIndex: 0,
     startTile: { x: 0, y: 0, z: 0 },
-    tiles: [
-      { x: 0, y: 0, z: 0, rot: 0, tileType: plain._id, index: [0], items: empty },
-      { x: 1, y: 0, z: 0, rot: 0, tileType: intersection._id, index: [1], items: empty },
-      { x: 2, y: 0, z: 0, rot: 0, tileType: gap._id, index: [2], items: { ...empty, obstacles: 1 } },
-      { x: 3, y: 0, z: 0, rot: 0, tileType: plain._id, index: [3], items: empty, checkPoint: true },
-      { x: 4, y: 0, z: 0, rot: 0, tileType: plain._id, index: [4], items: { ...empty, rampPoints: true } },
-      { x: 5, y: 0, z: 0, rot: 0, tileType: plain._id, index: [5], items: { ...empty, rampPoints: true } },
-    ],
+    tiles,
   });
   return { id: insertedId, intersections: intersection.intersections };
 }

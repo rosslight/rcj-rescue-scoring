@@ -12,7 +12,8 @@ before(async () => {
   const { mazeMap } = require('../models/mazeMap');
   const { mazeRun } = require('../models/mazeRun');
   const { lineMap, tileType } = require('../models/lineMap');
-  models = { ...competition, mazeMap, mazeRun, lineMap, tileType };
+  const { lineRun } = require('../models/lineRun');
+  models = { ...competition, mazeMap, mazeRun, lineMap, lineRun, tileType };
   // Tile types are seeded when the line map model is loaded
   await db.waitFor(() => tileType.findOne({ intersections: { $gt: 0 } }).lean());
   fixtures = require('./helpers/fixtures');
@@ -115,10 +116,10 @@ describe('line run initialisation', () => {
   test('2024E run scores intersections and creates one ramp item at the ramp end', async () => {
     const initRunData = require('../helper/initRunData');
     const comp = await fixtures.createCompetition('line-2024E-init', '2026', '2024E');
-    const { id: map, intersections } = await fixtures.createLineMap(comp, 'LineNL');
+    const { id: map, intersections } = await fixtures.createLineMap(comp, 'LineNL', { trailingHorizontal: true });
     const run = await initRunData.initLine({ map, started: false, isNL: true, nl: {} }, '2024E');
     assert.ok(intersections > 0);
-    assert.deepStrictEqual(items(run), [[], ['intersection'], ['gap', 'obstacle'], ['checkpoint'], [], ['ramp']]);
+    assert.deepStrictEqual(items(run), [[], ['intersection'], ['gap', 'obstacle'], ['checkpoint'], [], [], ['ramp']]);
     assert.deepStrictEqual(run.rescueOrder, []);
     assert.strictEqual(run.nl.liveVictim, undefined);
     assert.strictEqual(run.nl.deadVictim, undefined);
@@ -127,5 +128,32 @@ describe('line run initialisation', () => {
   test('started runs are not re-initialised', async () => {
     const initRunData = require('../helper/initRunData');
     assert.strictEqual(await initRunData.initLine({ started: true }, '2026'), null);
+  });
+
+  test('an active line run locks its map even before scoring starts', async () => {
+    const comp = await fixtures.createCompetition('line-active-map', '2026', '2024E');
+    const { id } = await fixtures.createLineMap(comp, 'LineNL', { trailingHorizontal: true });
+    const [round, field, team] = await Promise.all([
+      models.round.create({ competition: comp._id, name: 'R1' }),
+      models.field.create({ competition: comp._id, name: 'F1' }),
+      models.team.create({ competition: comp._id, name: 'T1', league: 'LineNL' }),
+    ]);
+    await models.lineRun.create({
+      competition: comp._id,
+      round: round._id,
+      field: field._id,
+      team: team._id,
+      map: id,
+      status: 2,
+      started: false,
+    });
+
+    const map = await models.lineMap.findById(id);
+    map.startTile2 = { x: -1, y: -1, z: -1 };
+    map.duration = 481;
+    await assert.rejects(map.validate(), /duration/);
+    map.duration = 480;
+    map.width = 7;
+    await assert.rejects(map.save(), /used in started runs/);
   });
 });

@@ -1,5 +1,5 @@
 let lastCheckpointIndex = -1;
-function pathFinder (map) {
+function pathFinder (map, direction = 'DEFAULT') {
   lastCheckpointIndex = -1;
   let tiles = map.tiles;
   let startTile = tiles[map.startTile.x + ',' + map.startTile.y + ',' + map.startTile.z];
@@ -7,22 +7,22 @@ function pathFinder (map) {
   let startDir = "";
   let startPaths = startTile.tileType.paths;
   Object.keys(startPaths).forEach(function (dir, index) {
-    let nextTile = tiles[nextCoord(startTile, rotateDir(dir, startTile.rot))];
+    let nextTile = tiles[nextCoord(startTile, rotateDir(dir, startTile.rot), direction, tiles)];
     if (nextTile !== undefined) {
       startDir = rotateDir(dir, startTile.rot)
     }
   });
 
-  return traverse(startTile, startDir, tiles, map, 0, 0, false);
+  return traverse(startTile, startDir, tiles, map, 0, 0, false, direction);
 };
 
 function evacTile(tile){
   return tile.tileType._id == "58cfd6549792e9313b1610e1" || tile.tileType._id == "58cfd6549792e9313b1610e2" || tile.tileType._id == "58cfd6549792e9313b1610e3";
 }
 
-function traverse(curTile, entryDir, tiles, map, index, chpCount, restartFlag) {
+function traverse(curTile, entryDir, tiles, map, index, chpCount, restartFlag, direction) {
   if(curTile.checkPoint) chpCount++;
-  let next_Coord = nextCoord(curTile, entryDir);
+  let next_Coord = nextCoord(curTile, entryDir, direction, tiles);
   tiles[curTile.x + ',' + curTile.y + ',' + curTile.z].index.push(index);
   let nextTile = tiles[next_Coord];
 
@@ -64,21 +64,34 @@ function traverse(curTile, entryDir, tiles, map, index, chpCount, restartFlag) {
     restartFlag = true;
     tiles[curTile.x + ',' + curTile.y + ',' + curTile.z].next.push(next_Coord);
     map.EvacuationAreaLoPIndex = chpCount;
-    return traverse(startTile2, startDir2, tiles, map, index + 1, chpCount, restartFlag);
+    return traverse(startTile2, startDir2, tiles, map, index + 1, chpCount, restartFlag, direction);
 
   }
   tiles[curTile.x + ',' + curTile.y + ',' + curTile.z].next.push(next_Coord);
 
-  return traverse(nextTile, flipDir(exitDir(curTile, entryDir)), tiles, map, index + 1, chpCount, restartFlag);
+  return traverse(nextTile, flipDir(exitDir(curTile, entryDir, direction, tiles)), tiles, map, index + 1, chpCount, restartFlag, direction);
 }
 
-function exitDir(curTile, entryDir) {
+function exitDir(curTile, entryDir, direction, tiles) {
   let dir = rotateDir(entryDir, -curTile.rot);
-  return rotateDir(curTile.tileType.paths[dir], curTile.rot);
+  const defaultExit = rotateDir(curTile.tileType.paths[dir], curTile.rot);
+  direction = String(direction || 'DEFAULT').toUpperCase();
+  if ((direction != 'LEFT' && direction != 'RIGHT') || !curTile.tileType.intersections) {
+    return defaultExit;
+  }
+
+  const heading = flipDir(entryDir);
+  const directedExit = rotateDir(heading, direction == 'LEFT' ? -90 : 90);
+  if (!directedExit || !tiles) return directedExit || defaultExit;
+  return tiles[coordForExit(curTile, directedExit)] ? directedExit : defaultExit;
 }
 
-function nextCoord(curTile, entryDir) {
-  let exit = exitDir(curTile, entryDir);
+function nextCoord(curTile, entryDir, direction, tiles) {
+  let exit = exitDir(curTile, entryDir, direction, tiles);
+  return coordForExit(curTile, exit);
+}
+
+function coordForExit(curTile, exit) {
   let coord;
   switch (exit) {
     case "top":

@@ -48,7 +48,7 @@ html(ng-app="ddApp")
           span.rv-stat-value {{time | date:'m:ss'}}
         //- The time is what starts and stops the timer: in reach without scrolling, away from the
         //- scoring. Stopping is asked once more (the sheet below)
-        button.rv-stat.rv-stat-start(type='button' ng-if='!startedTime && checked' ng-click='toggleTime()' ng-class="{'is-blink': minutes < 8 && !fromSign}" title="{{'line.judge.tim_start' | translate}}")
+        button.rv-stat.rv-stat-start(type='button' ng-if='!startedTime && checked && !gameEnded' ng-click='toggleTime()' ng-class="{'is-blink': minutes < 8 && !fromSign}" title="{{'line.judge.tim_start' | translate}}")
           span.rv-stat-value {{time | date:'m:ss'}}
           span.rv-start-label
             i.fas.fa-play
@@ -87,6 +87,9 @@ html(ng-app="ddApp")
           div
             dt {{'common.field' | translate}}
             dd {{field}}
+          div(ng-if="lineDirection && lineDirection != 'DEFAULT'")
+            dt Entry direction
+            dd {{lineDirection == 'LEFT' ? 'Left' : 'Right'}}
           div
             dt {{'common.league' | translate}}
             dd {{league}}
@@ -154,7 +157,7 @@ html(ng-app="ddApp")
             span.rv-key.is-undone {{'line.view.tileNone' | translate}}
             span.rv-key.is-cp {{'line.view.checkpoint' | translate}}
           //- A map without evacuation zone tiles (or another floor): the rescue from here instead
-          button.rv-rescue-add(type='button' ng-if='!evacBox && EvacuationAreaLoPIndex >= 0' ng-click='openRescue()')
+          button.rv-rescue-add(type='button' ng-if='!evacBox && EvacuationAreaLoPIndex >= 0' ng-click='openRescue()' ng-disabled='gameEnded')
             span
               i.fas.fa-first-aid
               |  {{'line.judge.rescue' | translate}}
@@ -178,7 +181,7 @@ html(ng-app="ddApp")
                   tile(template='judge' tile="mtiles[r+','+ (length - c-1) +','+z]", ng-click='doScoring(r,length-c-1,z)')
               //- Over the evacuation zone's tiles (evacBox, from tile_size): tapped to register a rescue.
               //- It shows the rescues so far, in order: each victim in the colour of its zone
-              button.rv-evac-hit(type='button' ng-if='evacBox && EvacuationAreaLoPIndex >= 0' ng-style='evacBox' ng-click='openRescue()')
+              button.rv-evac-hit(type='button' ng-if='evacBox && EvacuationAreaLoPIndex >= 0' ng-style='evacBox' ng-click='openRescue()' ng-disabled='gameEnded')
                 span.rv-evac-label
                   i.fas.fa-first-aid
                   |  {{'line.judge.rescue' | translate}}
@@ -212,10 +215,10 @@ html(ng-app="ddApp")
                       i.fas.fa-flag-checkered
                       | {{'line.view.goal' | translate}}
                 .rv-stepper
-                  button.rv-step.is-minus(type='button' ng-click='decrement($index,$last)' ng-disabled='!LoPs[$index]' title='−1')
+                  button.rv-step.is-minus(type='button' ng-click='decrement($index,$last)' ng-disabled='gameEnded || !LoPs[$index]' title='−1')
                     i.fas.fa-minus
                   span.rv-step-count(ng-class="{'is-zero': !LoPs[$index]}") {{LoPs[$index] ? LoPs[$index] : 0}}
-                  button.rv-step.is-plus(type='button' ng-click='increment($index,$last)' title='+1')
+                  button.rv-step.is-plus(type='button' ng-click='increment($index,$last)' ng-disabled='gameEnded' title='+1')
                     i.fas.fa-plus
                 //- From the third LoP of a section the team may skip to its checkpoint, unless it has
                 //- moved on already
@@ -229,26 +232,27 @@ html(ng-app="ddApp")
           i.fas.fa-flag-checkered
           | {{'line.judge.finish' | translate}}
         .rv-card-body
+          p.rv-note(ng-if='gameEnded') Game ended; scoring is locked.
           //- The time as the referee timed it, a clock, m:ss, with an arrow above and below each part
           //- (as a phone's time picker); typed or stepped, locked while the timer runs. Beside it,
           //- room allowing, on to the sign page
           .rv-finish-row
             .rv-time-edit(title="{{'line.judge.runTime' | translate}}" ng-class="{'is-locked': startedTime}")
               .rv-time-field
-                button.rv-time-step(type='button' ng-click="stepTime(60)" ng-disabled='startedTime' aria-label='+1 min')
+                button.rv-time-step(type='button' ng-click="stepTime(60)" ng-disabled='startedTime || gameEnded' aria-label='+1 min')
                   i.fas.fa-chevron-up
-                input.rv-time-input(type='text' inputmode='numeric' aria-label='min' ng-model='minutes' ng-class="{'is-one': ('' + minutes).length < 2}" ng-blur='tidyTime()' ng-disabled='startedTime' maxlength='2')
-                button.rv-time-step(type='button' ng-click="stepTime(-60)" ng-disabled='startedTime' aria-label='−1 min')
+                input.rv-time-input(type='text' inputmode='numeric' aria-label='min' ng-model='minutes' ng-class="{'is-one': ('' + minutes).length < 2}" ng-blur='tidyTime()' ng-disabled='startedTime || gameEnded' maxlength='2')
+                button.rv-time-step(type='button' ng-click="stepTime(-60)" ng-disabled='startedTime || gameEnded' aria-label='−1 min')
                   i.fas.fa-chevron-down
               span.rv-time-colon :
               .rv-time-field
-                button.rv-time-step(type='button' ng-click="stepTime(1)" ng-disabled='startedTime' aria-label='+1 sec')
+                button.rv-time-step(type='button' ng-click="stepTime(1)" ng-disabled='startedTime || gameEnded' aria-label='+1 sec')
                   i.fas.fa-chevron-up
-                input.rv-time-input(type='text' inputmode='numeric' aria-label='sec' ng-model='seconds' rv-two-digits ng-blur='tidyTime()' ng-disabled='startedTime' maxlength='2')
-                button.rv-time-step(type='button' ng-click="stepTime(-1)" ng-disabled='startedTime' aria-label='−1 sec')
+                input.rv-time-input(type='text' inputmode='numeric' aria-label='sec' ng-model='seconds' rv-two-digits ng-blur='tidyTime()' ng-disabled='startedTime || gameEnded' maxlength='2')
+                button.rv-time-step(type='button' ng-click="stepTime(-1)" ng-disabled='startedTime || gameEnded' aria-label='−1 sec')
                   i.fas.fa-chevron-down
             //- Back to 0:00, while the timer is stopped
-            button.rv-time-reset(type='button' ng-show='!startedTime && time != 0' ng-click='TimeReset()')
+            button.rv-time-reset(type='button' ng-show='!startedTime && !gameEnded && time != 0' ng-click='TimeReset()')
               i.fas.fa-undo
               span {{'line.judge.tim_reset' | translate}}
             button.rv-submit(type='button' ng-click='confirm()' ng-disabled='startedTime || networkError' ng-class="{'is-ready': !startedTime && !networkError}")

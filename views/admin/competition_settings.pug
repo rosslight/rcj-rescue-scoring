@@ -119,7 +119,7 @@ block main_content
                   option(value="SUM_OF_BEST_N_GAMES") SUM OF BEST N GAMES
                   option(value="MEAN_OF_NORMALIZED_BEST_N_GAMES") MEAN OF NORMALIZED BEST N GAMES
                   option(value="MEAN_OF_NORMALIZED_BEST_N_GAMES_NORMALIZED_DOCUMENT") 0.8 GAMES + 0.2 DOCUMENT
-                  option(value="GAMES_DOCUMENT_CHALLENGE") 0.6 GAMES + 0.2 DOCUMENT + 0.2 TECHNICAL CHALLENGE
+                  option(value="GAMES_DOCUMENT_CHALLENGE" ng-if="league.rule != '2024E'") 0.6 GAMES + 0.2 DOCUMENT + 0.2 TECHNICAL CHALLENGE
               td
                 input.form-control.form-control-sm(type='number' ng-model='league.num')
               td

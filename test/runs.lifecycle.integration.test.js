@@ -230,3 +230,93 @@ test('opening a new line run fills in the scoring items from its map', async () 
   ]);
   assert.strictEqual((await models.lineRun.findById(id).lean()).tiles.length, 2);
 });
+
+async function createBasicLineRun(ctx) {
+  apis.line.setUser(ctx.users.admin);
+  const response = await apis.line.request('POST', '/api/runs/line', {
+    ...(await ctx.refs('Line')),
+    map: await createLineMap(ctx.comp),
+  });
+  assert.strictEqual(response.status, 201);
+  return (await response.json()).id;
+}
+
+test('an ended line run rejects scoring and status regression until an admin reset', async () => {
+  const ctx = await setup();
+  const id = await createBasicLineRun(ctx);
+  apis.line.setUser(ctx.users.judge);
+  assert.strictEqual((await apis.line.request('GET', `/api/runs/line/${id}`)).status, 200);
+
+  const active = await apis.line.request('PUT', `/api/runs/line/${id}`, { status: 2 });
+  assert.strictEqual(active.status, 200);
+  assert.strictEqual((await models.lineRun.findById(id).lean()).started, true);
+
+  const ended = await apis.line.request('PUT', `/api/runs/line/${id}`, {
+    status: 2,
+    time: { minutes: 8, seconds: 0 },
+  });
+  assert.strictEqual(ended.status, 200);
+  let stored = await models.lineRun.findById(id).lean();
+  assert.strictEqual(stored.ended, true);
+  assert.strictEqual(stored.status, 3);
+  assert.strictEqual(stored.time.minutes, 8);
+
+  const locked = await apis.line.request('PUT', `/api/runs/line/${id}`, { LoPs: [1] });
+  assert.strictEqual(locked.status, 409);
+  stored = await models.lineRun.findById(id).lean();
+  assert.deepStrictEqual(stored.LoPs, [0]);
+  assert.strictEqual((await apis.line.request('PUT', `/api/runs/line/${id}`, { status: 0 })).status, 409);
+
+  apis.line.setUser(ctx.users.admin);
+  assert.strictEqual((await apis.line.request('PUT', `/api/runs/line/${id}`, { status: 0 })).status, 200);
+  stored = await models.lineRun.findById(id).lean();
+  assert.strictEqual(stored.status, 0);
+  assert.strictEqual(stored.ended, false);
+});
+
+test('signed and approved line scores are immutable except for an explicit admin reset', async () => {
+  const ctx = await setup();
+  const id = await createBasicLineRun(ctx);
+  apis.line.setUser(ctx.users.judge);
+  await apis.line.request('GET', `/api/runs/line/${id}`);
+
+  const signed = await apis.line.request('PUT', `/api/runs/line/${id}`, {
+    status: 4,
+    sign: { captain: 'captain', referee: 'referee', referee_as: '' },
+  });
+  assert.strictEqual(signed.status, 200);
+  assert.strictEqual((await apis.line.request('PUT', `/api/runs/line/${id}`, { LoPs: [1] })).status, 409);
+
+  apis.line.setUser(ctx.users.admin);
+  assert.strictEqual((await apis.line.request('PUT', `/api/runs/line/${id}`, {
+    time: { minutes: 1, seconds: 0 },
+  })).status, 409);
+  assert.strictEqual((await apis.line.request('PUT', `/api/runs/line/${id}`, { status: 6 })).status, 200);
+  assert.strictEqual((await apis.line.request('PUT', `/api/runs/line/${id}`, { LoPs: [1] })).status, 409);
+
+  apis.line.setUser(ctx.users.judge);
+  assert.strictEqual((await apis.line.request('PUT', `/api/runs/line/${id}`, { status: 4 })).status, 409);
+  apis.line.setUser(ctx.users.admin);
+  assert.strictEqual((await apis.line.request('PUT', `/api/runs/line/${id}`, { status: 0 })).status, 200);
+  assert.strictEqual((await models.lineRun.findById(id).lean()).ended, false);
+});
+
+test('line run time cannot exceed eight minutes in total', async () => {
+  const ctx = await setup();
+  const id = await createBasicLineRun(ctx);
+  const run = await models.lineRun.findById(id);
+  run.time = { minutes: 8, seconds: 1 };
+  await assert.rejects(run.validate(), /cannot exceed 8 minutes/);
+  run.time = { minutes: 7.5, seconds: 59 };
+  await assert.rejects(run.validate(), /cannot exceed 8 minutes/);
+  run.time = { minutes: 8, seconds: 0 };
+  await run.validate();
+
+  apis.line.setUser(ctx.users.judge);
+  await apis.line.request('GET', `/api/runs/line/${id}`);
+  const response = await apis.line.request('PUT', `/api/runs/line/${id}`, {
+    time: { minutes: 8, seconds: 59 },
+  });
+  assert.strictEqual(response.status, 400);
+  assert.deepStrictEqual((await models.lineRun.findById(id).lean()).time, { minutes: 0, seconds: 0 });
+});

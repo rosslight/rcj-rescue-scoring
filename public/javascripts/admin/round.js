@@ -6,7 +6,25 @@ app.controller("RoundAdminController", ['$scope', '$http', function ($scope, $ht
 
     $http.get("/api/competitions/" + competitionId).then(function (response) {
         $scope.competition = response.data
+        $scope.entryDirectionEnabled = response.data.leagues.some((league) =>
+            league.league == 'LineNL' && league.rule == '2024E'
+        )
     })
+
+    $scope.directionOptions = [
+        { value: 'DEFAULT', label: 'Map default' },
+        { value: 'LEFT', label: 'Left' },
+        { value: 'RIGHT', label: 'Right' }
+    ]
+
+    $scope.updateDirection = function (round) {
+        $http.put('/api/rounds/' + round._id, { lineDirection: round.lineDirection }).then(function () {
+            updateRoundList()
+        }, function (error) {
+            console.log(error)
+            updateRoundList()
+        })
+    }
 
     $http.get("/api/teams/leagues").then(function (response) {
         $scope.leagues = response.data

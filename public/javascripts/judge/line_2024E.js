@@ -214,6 +214,7 @@ app.controller('ddController', ['$scope', '$uibModal', '$log', '$timeout', '$htt
 
   // Scoring elements of the tiles
   $scope.stiles = [];
+  $scope.gameEnded = false;
   // Map (images etc.) for the tiles
   $scope.mtiles = [];
 
@@ -269,6 +270,7 @@ app.controller('ddController', ['$scope', '$uibModal', '$log', '$timeout', '$htt
       $scope.showedUp = response.data.showedUp;
       $scope.started = response.data.started;
       $scope.round = response.data.round.name;
+      $scope.lineDirection = response.data.lineDirection || response.data.round.lineDirection || 'DEFAULT';
       $scope.team = response.data.team;
       $scope.league = response.data.team.league;
       $scope.competition = response.data.competition;
@@ -277,6 +279,7 @@ app.controller('ddController', ['$scope', '$uibModal', '$log', '$timeout', '$htt
       $scope.seconds = response.data.time.seconds;
       $scope.time = ($scope.minutes * 60 + $scope.seconds) * 1000;
       $scope.status = response.data.status;
+      $scope.gameEnded = response.data.ended || response.data.status >= 4;
 
       prevTime = $scope.time;
 
@@ -295,7 +298,7 @@ app.controller('ddController', ['$scope', '$uibModal', '$log', '$timeout', '$htt
       }
 
       // Get the map
-      $http.get("/api/maps/line/" + response.data.map + "?populate=true").then(function (response) {
+      $http.get("/api/maps/line/" + response.data.map + "?populate=true&direction=" + $scope.lineDirection).then(function (response) {
         console.log(response);
         $scope.height = response.data.height;
 
@@ -382,18 +385,21 @@ app.controller('ddController', ['$scope', '$uibModal', '$log', '$timeout', '$htt
   }
 
   $scope.stepTime = function (seconds) {
-    if ($scope.startedTime) return;
+    if ($scope.startedTime || $scope.gameEnded) return;
     playSound(sClick);
     setTime(($scope.minutes || 0) * 60 + ($scope.seconds || 0) + seconds);
+    if ($scope.time >= ($scope.duration || 480) * 1000) $scope.finishGame();
   };
 
   // After typing: numbers only, seconds over 59 carried into the minutes
   $scope.tidyTime = function () {
-    if ($scope.startedTime) return;
+    if ($scope.startedTime || $scope.gameEnded) return;
     setTime((parseInt($scope.minutes, 10) || 0) * 60 + (parseInt($scope.seconds, 10) || 0));
+    if ($scope.time >= ($scope.duration || 480) * 1000) $scope.finishGame();
   };
 
   $scope.TimeReset = function () {
+    if ($scope.gameEnded) return;
     playSound(sClick);
     prevTime = 0;
     $scope.time = 0;
@@ -429,6 +435,7 @@ app.controller('ddController', ['$scope', '$uibModal', '$log', '$timeout', '$htt
   };
 
   $scope.decrement = function (index) {
+    if ($scope.gameEnded) return;
     playSound(sClick);
     if ($scope.LoPs[index])
       $scope.LoPs[index]--;
@@ -442,6 +449,7 @@ app.controller('ddController', ['$scope', '$uibModal', '$log', '$timeout', '$htt
     });
   };
   $scope.increment = function (index, last) {
+    if ($scope.gameEnded) return;
     playSound(sClick);
     if ($scope.LoPs[index])
       $scope.LoPs[index]++;
@@ -530,6 +538,7 @@ app.controller('ddController', ['$scope', '$uibModal', '$log', '$timeout', '$htt
   };
 
   $scope.addVictimTmp = function (type) {
+    if ($scope.gameEnded) return;
     playSound(sClick);
     if (type == "LIVE") {
       if ($scope.count_victim_list("LIVE") + $scope.count_victim_tmp("LIVE") >= $scope.maxLiveVictims) return;
@@ -540,6 +549,7 @@ app.controller('ddController', ['$scope', '$uibModal', '$log', '$timeout', '$htt
   };
 
   $scope.addVictim = function (victimType) {
+    if ($scope.gameEnded) return;
     let tmp = {};
     if (victimType == "LIVE") {
       tmp.victimType = "LIVE";
@@ -555,6 +565,7 @@ app.controller('ddController', ['$scope', '$uibModal', '$log', '$timeout', '$htt
   };
 
   $scope.delete_victim = function (index) {
+    if ($scope.gameEnded) return;
     playSound(sClick);
     $scope.victim_list.splice(index, 1);
 
@@ -569,6 +580,7 @@ app.controller('ddController', ['$scope', '$uibModal', '$log', '$timeout', '$htt
   };
 
   $scope.victimRegist = function () {
+    if ($scope.gameEnded) return;
     playSound(sClick);
     // Register in the order selected: dead-before-live order affects the multiplier.
     for (const victimType of $scope.victim_tmp) {
@@ -578,14 +590,41 @@ app.controller('ddController', ['$scope', '$uibModal', '$log', '$timeout', '$htt
     $scope.victim_tmp_clear();
     $scope.rescueOpen = false;
 
-    upload_run({
-      rescueOrder: $scope.victim_list
-    });
+    const victimTotal = ($scope.maxLiveVictims || 0) + ($scope.maxDeadVictims || 0);
+    const allRescued = victimTotal > 0 &&
+      $scope.count_victim_list('LIVE') >= $scope.maxLiveVictims &&
+      $scope.count_victim_list('DEAD') >= $scope.maxDeadVictims;
+    if (allRescued) {
+      // The 2024 Entry game ends immediately after the last successful evacuation.
+      $scope.finishGame();
+    } else {
+      upload_run({
+        rescueOrder: $scope.victim_list
+      });
+    }
   };
 
   $scope.victim_tmp_clear = function () {
     playSound(sClick);
     $scope.victim_tmp = [];
+  };
+
+  // Terminal for every 2024 Entry end condition. The server also locks scoring when
+  // status 3 is saved, so a direct request cannot continue an ended game.
+  $scope.finishGame = function () {
+    if ($scope.gameEnded) return;
+    if ($scope.startedTime) {
+      date = new Date();
+      $scope.time = prevTime + (date.getTime() - $scope.startUnixTime);
+    }
+    $scope.startedTime = false;
+    $scope.stopAsked = false;
+    $scope.rescueOpen = false;
+    $scope.gameEnded = true;
+    $scope.status = 3;
+    $scope.time = Math.min($scope.time, ($scope.duration || 480) * 1000);
+    prevTime = $scope.time;
+    $scope.saveEverything();
   };
 
   var tick = function () {
@@ -598,12 +637,10 @@ app.controller('ddController', ['$scope', '$uibModal', '$log', '$timeout', '$htt
       $scope.seconds = Math.floor(($scope.time % 60000) / 1000);
       if ($scope.time >= $scope.duration*1000) {
         playSound(sTimeup);
-        $scope.startedTime = !$scope.startedTime;
+        $scope.startedTime = false;
         $scope.time = $scope.duration*1000;
         prevTime = $scope.time;
-        $scope.saveEverything();
-        // The stop asked is moot: the run is over, which the sheet says
-        $scope.stopAsked = false;
+        $scope.finishGame();
         $scope.timeUp = true;
       }
       $timeout(tick, 1000);
@@ -615,6 +652,7 @@ app.controller('ddController', ['$scope', '$uibModal', '$log', '$timeout', '$htt
   // tap is the one recorded when the stop is confirmed; kept running, the timer just goes on
   $scope.stopAsked = false;
   $scope.askStop = function (asked) {
+    if ($scope.gameEnded) return;
     playSound(sClick);
     if (asked) $scope.stopAt = prevTime + (new Date().getTime() - $scope.startUnixTime);
     $scope.stopAsked = asked;
@@ -624,6 +662,7 @@ app.controller('ddController', ['$scope', '$uibModal', '$log', '$timeout', '$htt
   // card; the victims picked and not taken to a zone are dropped when it closes
   $scope.rescueOpen = false;
   $scope.openRescue = function () {
+    if ($scope.gameEnded) return;
     playSound(sClick);
     $scope.rescueOpen = true;
   };
@@ -668,7 +707,7 @@ app.controller('ddController', ['$scope', '$uibModal', '$log', '$timeout', '$htt
   // Run on, once the run is loaded, where it was kept running for this very run (still the one
   // on the page, and still under way): its team has been checked already
   function resumeTimer(run) {
-    if (run !== runId || $scope.startedTime) return;
+    if (run !== runId || $scope.startedTime || $scope.gameEnded) return;
     var kept = $scope.status == 2 ? judgeTimer.kept('line', run, $scope.duration * 1000, $scope.time) : null;
     if (!kept) {
       judgeTimer.drop('line', run);
@@ -723,15 +762,16 @@ app.controller('ddController', ['$scope', '$uibModal', '$log', '$timeout', '$htt
   });
 
   $scope.confirmStop = function () {
+    if ($scope.gameEnded) return;
     playSound(sClick);
     $scope.stopAsked = false;
     $scope.startedTime = false;
-    $scope.time = $scope.stopAt;
-    prevTime = $scope.time;
-    $scope.saveEverything();
+    $scope.time = Math.min($scope.stopAt, ($scope.duration || 480) * 1000);
+    $scope.finishGame();
   };
 
   $scope.toggleTime = function () {
+    if ($scope.gameEnded) return;
     playSound(sClick);
     // Start/stop timer
     $scope.startedTime = !$scope.startedTime;
@@ -758,6 +798,7 @@ app.controller('ddController', ['$scope', '$uibModal', '$log', '$timeout', '$htt
 
 
   $scope.changeShowedUp = function () {
+    if ($scope.gameEnded) return;
     playSound(sClick);
 
     upload_run({
@@ -767,6 +808,7 @@ app.controller('ddController', ['$scope', '$uibModal', '$log', '$timeout', '$htt
 
   };
   $scope.changeExitBonus = function () {
+    if ($scope.gameEnded) return;
     playSound(sClick);
     $scope.exitBonus = !$scope.exitBonus;
     if ($scope.exitBonus && $scope.startedTime) {
@@ -793,6 +835,7 @@ app.controller('ddController', ['$scope', '$uibModal', '$log', '$timeout', '$htt
   }
 
   $scope.doScoring = function (x, y, z) {
+    if ($scope.gameEnded) return;
     var mtile = $scope.mtiles[x + ',' + y + ',' + z];
     var stile = [];
     var stileIndex = [];
@@ -954,6 +997,7 @@ app.controller('ddController', ['$scope', '$uibModal', '$log', '$timeout', '$htt
       minutes: $scope.minutes,
       seconds: $scope.seconds
     };
+    if ($scope.gameEnded) run.status = 3;
     save(run);
   };
 
@@ -975,6 +1019,8 @@ app.controller('ddController', ['$scope', '$uibModal', '$log', '$timeout', '$htt
         seconds: $scope.seconds
       };
       run.status = 3;
+      // An ended run is already saved; only advance its workflow state here.
+      if ($scope.gameEnded) run = { status: 3 };
 
       // On to the sign page once this, after all before it, is saved
       save(run, function () {

@@ -41,7 +41,7 @@ const lineMapSchema = new Schema({
   height           : {type: Number, integer: true, required: true, min: 1},
   width            : {type: Number, integer: true, required: true, min: 1},
   length           : {type: Number, integer: true, required: true, min: 1},
-  duration         : {type: Number, integer: true, min: 0, default: 480},
+  duration         : {type: Number, integer: true, min: 0, max: 480, default: 480},
   indexCount       : {type: Number, integer: true, min: 1},
   EvacuationAreaLoPIndex : {type: Number, default:0},
   tiles            : [{
@@ -163,8 +163,8 @@ lineMapSchema.pre('save', function (next) {
         })
       } else {
         LineRun.lineRun.findOne({
-          map    : self._id,
-          started: true
+          map: self._id,
+          $or: [{ started: true }, { status: { $gte: 2 } }]
         }).lean().exec(function (err, dbRun) {
           if (err) {
             return next(err)

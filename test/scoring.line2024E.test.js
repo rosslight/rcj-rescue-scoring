@@ -44,14 +44,34 @@ test('2024E: every hazard and checkpoint uses the local 2024 values', () => {
   assert.strictEqual(result.multiplier, 1);
 });
 
-test('2024E: consecutive ramp tiles score once, only when the ramp end is reached', () => {
+test('2024E: hazards score once per source and intended direction', () => {
+  const hazard = (direction) => ({ item: 'gap', scored: true, count: 1, source: '1,0,0', direction });
+  const result = line2024E.calculateLineScore(baseRun({
+    tiles: [tile(hazard('right')), tile(hazard('right')), tile(hazard('left'))],
+  }));
+  assert.strictEqual(result.raw_score, 20);
+});
+
+test('2024E: legacy hazard items fall back to their map pass direction', () => {
+  const result = line2024E.calculateLineScore(baseRun({
+    tiles: [tile(item('gap')), tile(item('gap'))],
+    map: {
+      victims: { live: 2, dead: 1 },
+      EvacuationAreaLoPIndex: 1,
+      tiles: [{ x: 1, y: 0, z: 0, index: [0, 1], next_dir: ['right', 'right'] }],
+    },
+  }));
+  assert.strictEqual(result.raw_score, 10);
+});
+
+test('2024E: a ramp scores once on the horizontal tile after it', () => {
   const completed = line2024E.calculateLineScore(baseRun({
-    tiles: [tile(item('ramp')), tile(item('ramp')), tile()],
+    tiles: [tile(), tile(), tile(item('ramp'))],
   }));
   assert.strictEqual(completed.raw_score, 10);
 
   const notCompleted = line2024E.calculateLineScore(baseRun({
-    tiles: [tile(item('ramp')), tile(item('ramp', false))],
+    tiles: [tile(), tile(), tile(item('ramp', false))],
   }));
   assert.strictEqual(notCompleted.raw_score, 0);
 

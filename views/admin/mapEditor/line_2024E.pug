@@ -174,8 +174,8 @@ block main_content
                 .dimension-spinner(ng-show="showTimeSetting", ng-click="$event.stopPropagation()")
                   button.btn-spin(type='button', ng-click="duration = duration > 30 ? duration - 30 : 0")
                     i.fas.fa-minus
-                  input.spinner-input(type='number', ng-model='duration', min='0', step='30')
-                  button.btn-spin(type='button', ng-click="duration = (duration || 0) + 30")
+                  input.spinner-input(type='number', ng-model='duration', min='0', max='480', step='30')
+                  button.btn-spin(type='button', ng-click="duration = Math.min(480, (duration || 0) + 30)")
                     i.fas.fa-plus
 
           .col-auto.px-3.border-left.d-flex.align-items-center

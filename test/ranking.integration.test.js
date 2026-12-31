@@ -205,6 +205,37 @@ test('line 2024E: rescued victims are counted in rescue order without zones', as
   );
 });
 
+test('line 2024E: each team omits its worst recorded round', async () => {
+  const comp = await setupLine('LineNL', { mode: 'SUM_OF_BEST_N_GAMES', num: 20 }, {
+    A: [{ score: 100, round: 'R1' }, { score: 60, round: 'R2' }, { score: 10, round: 'R3' }],
+    B: [{ score: 200, round: 'R1' }, { score: 150, round: 'R2' }],
+  }, '2024E');
+  const body = await getLineRanking(comp, 'LineNL');
+  const a = body.ranking.find((r) => r.team.name == 'A');
+  const b = body.ranking.find((r) => r.team.name == 'B');
+  assert.strictEqual(a.finalScore, 160);
+  assert.deepStrictEqual([a.games.R1.used, a.games.R2.used, a.games.R3.used], [true, true, false]);
+  assert.strictEqual(b.finalScore, 200);
+  assert.deepStrictEqual([b.games.R1.used, b.games.R2.used], [true, false]);
+});
+
+test('line 2024E: Technical Challenge settings are rejected and legacy settings fall back safely', async () => {
+  const comp = await setupLine('LineNL', { mode: 'SUM_OF_BEST_N_GAMES', num: 1 }, {
+    A: [{ score: 20, round: 'R1' }],
+  }, '2024E');
+  comp.leagues[0].mode = 'MEAN_OF_NORMALIZED_BEST_N_GAMES_NORMALIZED_DOCUMENT';
+  await comp.validate(); // Document-only weighting is not a Technical Challenge.
+  comp.leagues[0].mode = 'GAMES_DOCUMENT_CHALLENGE';
+  await assert.rejects(comp.validate(), /no Technical Challenge/);
+
+  // Simulate a legacy record written before the validation existed.
+  await models.competition.updateOne({ _id: comp._id }, { 'leagues.0.mode': 'GAMES_DOCUMENT_CHALLENGE' });
+  const body = await getLineRanking(comp, 'LineNL');
+  assert.strictEqual(body.mode, 'SUM_OF_BEST_N_GAMES');
+  assert.strictEqual(body.modeDetails.technicalChallenge, false);
+  assert.strictEqual(body.ranking[0].finalScore, 20);
+});
+
 test('line: normalised mean is relative to the best run in each group', async () => {
   const comp = await setupLine('Line', { mode: 'MEAN_OF_NORMALIZED_BEST_N_GAMES', num: 2 }, {
     A: [{ score: 100, round: 'R1', group: '1' }, { score: 20, round: 'R2', group: '2' }],

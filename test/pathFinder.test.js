@@ -16,9 +16,9 @@ function tile(x, y, tileType, extra = {}) {
   return { x, y, z: 0, rot: 0, tileType, ...extra };
 }
 
-function run(tiles, start, start2 = { x: -1, y: -1, z: -1 }) {
+function run(tiles, start, start2 = { x: -1, y: -1, z: -1 }, direction = 'DEFAULT') {
   const map = { tiles, startTile: { z: 0, ...start }, startTile2: start2 };
-  findPath(map);
+  findPath(map, direction);
   const at = (x, y, z = 0) => tiles.find((t) => t.x === x && t.y === y && t.z === z);
   return { map, at };
 }
@@ -92,5 +92,42 @@ test('a tile marked as going up continues on the next floor', () => {
   ];
   const { map, at } = run(tiles, { x: 0, y: 0 });
   assert.deepStrictEqual(at(2, 0, 1).index, [2]);
+  assert.strictEqual(map.indexCount, 3);
+});
+
+function directionTiles() {
+  return [
+    tile(0, 0, STRAIGHT_H),
+    tile(1, 0, { ...CROSS, intersections: 1 }),
+    tile(2, 0, END),
+    tile(1, -1, EVAC),
+    tile(1, 1, EVAC),
+  ];
+}
+
+test('the default intersection path is unchanged', () => {
+  const { map, at } = run(directionTiles(), { x: 0, y: 0 });
+  assert.deepStrictEqual(at(1, 0).next_dir, ['right']);
+  assert.deepStrictEqual(at(2, 0).index, [2]);
+  assert.strictEqual(map.indexCount, 3);
+});
+
+test('LEFT and RIGHT select the corresponding relative turn at an Entry intersection', () => {
+  const left = run(directionTiles(), { x: 0, y: 0 }, undefined, 'LEFT');
+  assert.deepStrictEqual(left.at(1, 0).next_dir, ['top']);
+  assert.deepStrictEqual(left.at(2, 0).index, []);
+  assert.strictEqual(left.map.indexCount, 2);
+
+  const right = run(directionTiles(), { x: 0, y: 0 }, undefined, 'RIGHT');
+  assert.deepStrictEqual(right.at(1, 0).next_dir, ['bottom']);
+  assert.deepStrictEqual(right.at(2, 0).index, []);
+  assert.strictEqual(right.map.indexCount, 2);
+});
+
+test('a missing announced branch falls back to the encoded path', () => {
+  const tiles = directionTiles().filter((t) => !(t.x === 1 && t.y === -1));
+  const { map, at } = run(tiles, { x: 0, y: 0 }, undefined, 'LEFT');
+  assert.deepStrictEqual(at(1, 0).next_dir, ['right']);
+  assert.deepStrictEqual(at(2, 0).index, [2]);
   assert.strictEqual(map.indexCount, 3);
 });

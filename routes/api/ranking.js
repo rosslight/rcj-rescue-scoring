@@ -49,6 +49,10 @@ publicRouter.get('/:competitionId/:leagueId', access.anyone('kept to the staff u
   }
   let sumGameNumber = rankingSettings.num;
   let rankingMode = rankingSettings.mode;
+  if (rankingSettings.rule == '2024E' && rankingMode == competitiondb.GAMES_DOCUMENT_CHALLENGE) {
+    // The 2024 Entry rules have no Technical Challenge, including for legacy settings.
+    rankingMode = competitiondb.SUM_OF_BEST_N_GAMES;
+  }
 
   let allRunsDb = await lineRun.find({
     competition: competition
@@ -96,21 +100,25 @@ publicRouter.get('/:competitionId/:leagueId', access.anyone('kept to the staff u
 
   Object.keys(teamRuns).map(e => {
     teamRuns[e].gameSum = {};
+    // Entry 2024 omits at least each team's worst recorded round. Keep one run
+    // while a team has only one result so early rankings remain meaningful.
+    const bestN = rankingSettings.rule == '2024E' ?
+      Math.max(1, Math.min(sumGameNumber, teamRuns[e].games.length - 1)) : sumGameNumber;
     let bestRuns;
     if (competitiondb.NORMALIZED_RANKING_MODE.includes(rankingMode)) {
       teamRuns[e].games.sort(sortRunsNormalized)
-      bestRuns = teamRuns[e].games.slice(0, sumGameNumber);
+      bestRuns = teamRuns[e].games.slice(0, bestN);
       teamRuns[e].gameSum.normalizedScore = sum(bestRuns.map(run => run.normalizedScore));
       teamRuns[e].gameSum.normalizedScoreMean = teamRuns[e].gameSum.normalizedScore / bestRuns.length;
     } else {
       teamRuns[e].games.sort(sortRuns)
-      bestRuns = teamRuns[e].games.slice(0, sumGameNumber);
+      bestRuns = teamRuns[e].games.slice(0, bestN);
       teamRuns[e].gameSum.score = sum(bestRuns.map(run => run.score));
     }
 
     // Mark used or not
     teamRuns[e].games.map((run, index) => {
-      if (index < sumGameNumber) run.used = true;
+      if (index < bestN) run.used = true;
       else run.used = false;
     })
 

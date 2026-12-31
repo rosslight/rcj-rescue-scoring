@@ -203,6 +203,15 @@ const competitionSchema = new Schema({
   consentForm: {type: String, default: ""}
 })
 
+competitionSchema.pre('validate', function (next) {
+  this.leagues.forEach((league, index) => {
+    if (league.rule == '2024E' && league.mode == GAMES_DOCUMENT_CHALLENGE) {
+      this.invalidate(`leagues.${index}.mode`, '2024 Rescue Entry has no Technical Challenge', league.mode);
+    }
+  });
+  next();
+});
+
 competitionSchema.pre('deleteMany', function (next) {
   Round.deleteMany({ competition: this._conditions._id }, next);
   Team.deleteMany({ competition: this._conditions._id }, next);
@@ -277,7 +286,9 @@ const roundSchema = new Schema({
     required: true,
     index   : true
   },
-  name       : {type: String, required: true}
+  name       : {type: String, required: true},
+  // Announced intersection direction for the 2024 Rescue Line Entry rules.
+  lineDirection: {type: String, enum: ['DEFAULT', 'LEFT', 'RIGHT'], default: 'DEFAULT'}
 })
 
 roundSchema.pre('save', function (next) {

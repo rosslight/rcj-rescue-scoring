@@ -37,7 +37,9 @@ const lineRunSchema = new Schema({
         {
             item: {type: String, default: ""},
             scored: {type: Boolean, default: false},
-            count: {type: Number, default: 1}
+            count: {type: Number, default: 1},
+            source: {type: String, default: ""},
+            direction: {type: String, default: ""}
         }
       ]
     }),
@@ -69,6 +71,8 @@ const lineRunSchema = new Schema({
     seconds: {type: Number, min: 0, max: 59, default: 0},
   },
   status            : {type: Number, min: -1, default: 0},
+  // Set when play ends; scoring stays locked until an admin explicitly resets the run.
+  ended             : {type: Boolean, default: false},
   sign              : {
     captain   : {type: String, default: ""},
     referee   : {type: String, default: ""},
@@ -87,7 +91,17 @@ const lineRunSchema = new Schema({
       identified: {type: Boolean, default: false}
     }]
   },
-  isNL: {type: Boolean, default: false}
+  isNL: {type: Boolean, default: false},
+  // Snapshot of the round's announced direction when the Entry course is initialized.
+  lineDirection: {type: String, enum: ['DEFAULT', 'LEFT', 'RIGHT'], default: 'DEFAULT'}
+});
+
+lineRunSchema.pre('validate', function (next) {
+  const totalSeconds = this.time ? (this.time.minutes || 0) * 60 + (this.time.seconds || 0) : 0;
+  if (totalSeconds > 480) {
+    this.invalidate('time.seconds', 'Run time cannot exceed 8 minutes', this.time.seconds);
+  }
+  next();
 });
 
 lineRunSchema.pre('save', function (next) {

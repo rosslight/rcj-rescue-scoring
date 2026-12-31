@@ -1,6 +1,6 @@
 const logger = require('../config/logger').mainLogger;
 
-module.exports.findPath = function (map) {
+module.exports.findPath = function (map, direction = 'DEFAULT') {
   const tiles = [];
   for (let i = 0; i < map.tiles.length; i++) {
     const tile = map.tiles[i];
@@ -17,13 +17,13 @@ module.exports.findPath = function (map) {
   const startPaths = startTile.tileType.paths;
   Object.keys(startPaths).forEach(function (dir, index) {
     const nextTile =
-      tiles[nextCoord(startTile, rotateDir(dir, startTile.rot))];
+      tiles[nextCoord(startTile, rotateDir(dir, startTile.rot), direction, tiles)];
     if (nextTile !== undefined) {
       startDir = rotateDir(dir, startTile.rot);
     }
   });
 
-  traverse(startTile, startDir, tiles, map, 0, 0, false);
+  traverse(startTile, startDir, tiles, map, 0, 0, false, direction);
 };
 
 function evacTile(tile) {
@@ -42,9 +42,9 @@ function evacTile(tile) {
  * @param map
  * @param index {Number}
  */
-function traverse(curTile, entryDir, tiles, map, index, chpCount, restartFlag) {
+function traverse(curTile, entryDir, tiles, map, index, chpCount, restartFlag, direction) {
   if (curTile.checkPoint) chpCount++;
-  let next_Coord = nextCoord(curTile, entryDir);
+  let next_Coord = nextCoord(curTile, entryDir, direction, tiles);
   curTile.index.push(index);
   map.indexCount = index + 1;
   const nextTile = tiles[next_Coord];
@@ -53,10 +53,10 @@ function traverse(curTile, entryDir, tiles, map, index, chpCount, restartFlag) {
     return;
   }
 
-  curTile.next_dir.push(exitDir(curTile, entryDir));
+  curTile.next_dir.push(exitDir(curTile, entryDir, direction, tiles));
   if (nextTile === undefined || evacTile(nextTile)) {
     if (nextTile) {
-      nextTile.evacEntrance = dir2num(flipDir(exitDir(curTile, entryDir)));
+      nextTile.evacEntrance = dir2num(flipDir(exitDir(curTile, entryDir, direction, tiles)));
     }
     const startTile2 =
       tiles[`${map.startTile2.x},${map.startTile2.y},${map.startTile2.z}`];
@@ -97,7 +97,8 @@ function traverse(curTile, entryDir, tiles, map, index, chpCount, restartFlag) {
       map,
       index + 1,
       chpCount,
-      restartFlag
+      restartFlag,
+      direction
     );
     return;
   }
@@ -105,22 +106,41 @@ function traverse(curTile, entryDir, tiles, map, index, chpCount, restartFlag) {
 
   traverse(
     nextTile,
-    flipDir(exitDir(curTile, entryDir)),
+    flipDir(exitDir(curTile, entryDir, direction, tiles)),
     tiles,
     map,
     index + 1,
     chpCount,
-    restartFlag
+    restartFlag,
+    direction
   );
 }
 
-function exitDir(curTile, entryDir) {
+function exitDir(curTile, entryDir, direction, tiles) {
   const dir = rotateDir(entryDir, -curTile.rot);
-  return rotateDir(curTile.tileType.paths[dir], curTile.rot);
+  const defaultExit = rotateDir(curTile.tileType.paths[dir], curTile.rot);
+  direction = String(direction || 'DEFAULT').toUpperCase();
+  if ((direction != 'LEFT' && direction != 'RIGHT') || !curTile.tileType.intersections) {
+    return defaultExit;
+  }
+
+  // entryDir is the side the robot entered from, so the heading is the opposite
+  // side. At an Entry intersection the announced direction selects the turn.
+  const heading = flipDir(entryDir);
+  const directedExit = rotateDir(heading, direction == 'LEFT' ? -90 : 90);
+  if (!directedExit || !tiles) return directedExit || defaultExit;
+
+  // A map can be reused with either announcement. If the requested branch does
+  // not exist, retain the tile's encoded path rather than ending the course.
+  return tiles[coordForExit(curTile, directedExit)] ? directedExit : defaultExit;
 }
 
-function nextCoord(curTile, entryDir) {
-  const exit = exitDir(curTile, entryDir);
+function nextCoord(curTile, entryDir, direction, tiles) {
+  const exit = exitDir(curTile, entryDir, direction, tiles);
+  return coordForExit(curTile, exit);
+}
+
+function coordForExit(curTile, exit) {
   let coord;
   switch (exit) {
     case 'top':

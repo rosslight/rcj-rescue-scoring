@@ -11,11 +11,31 @@ module.exports.calculateLineScore = function (run) {
     let multiplier = 1.0;
     let lastCheckPointTile = 0;
     let checkPointCount = 0;
+    const seenHazards = new Set();
+    const hazardTypes = new Set(['gap', 'speedbump', 'intersection', 'obstacle', 'ramp', 'seesaw']);
 
     for (let i = 0; i < run.tiles.length; i++) {
       const tile = run.tiles[i];
       for (let j = 0; j < tile.scoredItems.length; j++) {
         const scoredItem = tile.scoredItems[j];
+        if (hazardTypes.has(scoredItem.item)) {
+          let source = scoredItem.source;
+          let direction = scoredItem.direction;
+          // Also protect older runs whose items did not yet carry this metadata.
+          if (!source && run.map && Array.isArray(run.map.tiles)) {
+            const mapTile = run.map.tiles.find((m) => Array.isArray(m.index) && m.index.includes(i));
+            if (mapTile) {
+              const pass = mapTile.index.indexOf(i);
+              source = `${mapTile.x},${mapTile.y},${mapTile.z}`;
+              direction = (mapTile.next_dir && mapTile.next_dir[pass]) || 'DEFAULT';
+            }
+          }
+          if (source) {
+            const key = `${source}:${scoredItem.item}:${direction || 'DEFAULT'}`;
+            if (seenHazards.has(key)) continue;
+            seenHazards.add(key);
+          }
+        }
         switch (scoredItem.item) {
           case 'checkpoint':
             const tileCount = i - lastCheckPointTile;
@@ -40,28 +60,14 @@ module.exports.calculateLineScore = function (run) {
             score += 10 * scoredItem.scored;
             break;
           case 'ramp':
-            // Counted once per consecutive ramp below, at its final tile
+            // Initialization places one item on the horizontal tile after each ramp.
+            score += 10 * scoredItem.scored;
             break;
           case 'seesaw':
             score += 20 * scoredItem.scored * scoredItem.count;
             break;
         }
       }
-    }
-
-    // A ramp is one hazard even when it consists of multiple inclined tiles. Score
-    // only its final tile, so reaching the end is required and each ramp counts once.
-    const hasRamp = (tile) => tile.scoredItems.some((item) => item.item == 'ramp');
-    for (let i = 0; i < run.tiles.length;) {
-      if (!hasRamp(run.tiles[i])) {
-        i++;
-        continue;
-      }
-      let end = i;
-      while (end + 1 < run.tiles.length && hasRamp(run.tiles[end + 1])) end++;
-      const ramp = run.tiles[end].scoredItems.find((item) => item.item == 'ramp');
-      score += 10 * ramp.scored;
-      i = end + 1;
     }
 
     const evacuationLoPs = run.LoPs[run.map.EvacuationAreaLoPIndex] || 0;

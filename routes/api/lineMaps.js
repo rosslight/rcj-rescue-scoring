@@ -13,6 +13,7 @@ const { tileType } = require('../../models/lineMap');
 const { tileSet } = require('../../models/lineMap');
 const logger = require('../../config/logger').mainLogger;
 const initRun = require('../../helper/initRunData');
+const { normalizeDirection, applyEntryDirection } = require('../../helper/lineCourse');
 const scoreCalculator = require('../../helper/scoreCalculator');
 const lineSSR = require('../../helper/lineSSR');
 const lineMapPDF = require('../../helper/lineMapPDF');
@@ -158,10 +159,12 @@ publicRouter.get('/:map', access.of(lineMap, 'params.map', ACCESSLEVELS.VIEW, { 
   }
 
   const query = lineMap.findById(id);
-  let populate;
-  if (req.query.populate !== undefined && req.query.populate) {
+  const directionRequested = req.query.direction !== undefined;
+  const direction = normalizeDirection(req.query.direction);
+  if ((req.query.populate !== undefined && req.query.populate) || directionRequested) {
     query.populate('tiles.tileType', '-__v');
   }
+  if (directionRequested) query.populate('competition', 'leagues');
 
   query.lean().exec(function (err, data) {
     if (err) {
@@ -171,6 +174,11 @@ publicRouter.get('/:map', access.of(lineMap, 'params.map', ACCESSLEVELS.VIEW, { 
         err: err.message,
       });
     } else {
+      if (data && directionRequested) {
+        const league = data.competition && (data.competition.leagues || []).find((l) => l.league == data.league);
+        if (league && league.rule == '2024E') applyEntryDirection(data, direction);
+        if (data.competition && data.competition._id) data.competition = data.competition._id;
+      }
       res.status(200).send(data);
     }
   });
@@ -211,7 +219,8 @@ adminRouter.get('/:map/maxScore', access.of(lineMap, 'params.map', ACCESSLEVELS.
           isNL: data.league == "LineNL",
           nl: {},
           exitBonus: true,
-          evacuationZoneExit: true
+          evacuationZoneExit: true,
+          lineDirection: normalizeDirection(req.query.direction)
         }, rule, true
       )
       res.status(200).send(scoreCalculator.calculateScore(run));
@@ -300,7 +309,7 @@ adminRouter.put('/:map', access.of(lineMap, 'params.map', ACCESSLEVELS.ADMIN), f
     lineRun
       .findOne({
         map: id,
-        started: true,
+        $or: [{ started: true }, { status: { $gte: 2 } }],
       })
       .lean()
       .exec(function (err, dbRun) {
@@ -345,7 +354,7 @@ adminRouter.delete('/:map', access.of(lineMap, 'params.map', ACCESSLEVELS.ADMIN)
     return next();
   }
 
-  lineRun.findOne({ map: id, started: true }, function (err, dbRun) {
+  lineRun.findOne({ map: id, $or: [{ started: true }, { status: { $gte: 2 } }] }, function (err, dbRun) {
     if (err) {
       logger.error(err);
       res.status(400).send({ msg: 'Could not remove map', err: err.message });

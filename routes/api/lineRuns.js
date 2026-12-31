@@ -164,6 +164,8 @@ publicRouter.get('/competition/:competitionId', access.anyone('shown as their st
 /** Whether anything of the run has been recorded: points, a tile scored, a LoP, a rescue (which
  *  scores only as a multiplier), a victim found or an exit. */
 function isRecorded(run) {
+  if (run.status >= 2 || run.showedUp) return true;
+  if (run.time && (run.time.minutes > 0 || run.time.seconds > 0)) return true;
   if (run.score > 0 || run.exitBonus || run.evacuationZoneExit) return true;
   if ((run.LoPs || []).some((n) => n > 0)) return true;
   if ((run.rescueOrder || []).length) return true;
@@ -497,6 +499,10 @@ privateRouter.put('/:runid', access.of(lineRun, 'params.runid', ACCESSLEVELS.JUD
 
   let statusUpdate = false;
   const run = req.body;
+  const scoringFields = [
+    'tiles', 'LoPs', 'rescueOrder', 'nl', 'time', 'showedUp', 'exitBonus',
+    'evacuationZoneExit', 'evacuationLevel', 'kitLevel', 'started', 'startTime'
+  ];
 
   // Exclude fields that are not allowed to be publicly changed
   delete run._id;
@@ -507,6 +513,8 @@ privateRouter.put('/:runid', access.of(lineRun, 'params.runid', ACCESSLEVELS.JUD
   delete run.team;
   delete run.field;
   delete run.score;
+  delete run.ended;
+  delete run.lineDirection;
 
   // Read, change and save the run, again if another request saved it in between
   const update = function (retries) {
@@ -517,7 +525,7 @@ privateRouter.put('/:runid', access.of(lineRun, 'params.runid', ACCESSLEVELS.JUD
         {
           path: 'map',
           populate: {
-            select: 'indexCount, victims',
+            select: 'indexCount, victims, duration',
             path: 'tiles.tileType',
           }
         }
@@ -542,6 +550,40 @@ privateRouter.put('/:runid', access.of(lineRun, 'params.runid', ACCESSLEVELS.JUD
               msg: 'You have no authority to access this api!!',
             });
           }
+
+          const league = (dbRun.competition.leagues || []).find((l) => dbRun.team && l.league == dbRun.team.league);
+          const duration = (dbRun.map.duration || 480);
+          const terminalState = function (run) {
+            const seconds = ((run.time && run.time.minutes) || 0) * 60 + ((run.time && run.time.seconds) || 0);
+            if (seconds >= duration) return true;
+            if (!league || league.rule != '2024E') return false;
+            const victims = run.map.victims || { live: 0, dead: 0 };
+            const victimTotal = (victims.live || 0) + (victims.dead || 0);
+            const rescued = run.rescueOrder || [];
+            const live = rescued.filter((v) => v.victimType == 'LIVE').length;
+            const dead = rescued.filter((v) => v.victimType == 'DEAD').length;
+            return victimTotal > 0 && live >= victims.live && dead >= victims.dead;
+          };
+
+          const isAdmin = auth.authCompetition(req.user, dbRun.competition._id, ACCESSLEVELS.ADMIN);
+          const adminReset = isAdmin && run.status === 0;
+          const statusRegression = run.status !== undefined && run.status < dbRun.status;
+          const scoringUpdate = scoringFields.some((field) => run[field] !== undefined);
+          const signedLock = dbRun.status >= 4;
+          const endedLock = (dbRun.ended || (dbRun.status >= 2 && terminalState(dbRun))) && !isAdmin;
+
+          // Approved runs are immutable except for an explicit admin reset. Signed runs
+          // may complete the approval workflow, but their scoring data cannot be changed.
+          if ((dbRun.status == 6 && !adminReset) || (!isAdmin && dbRun.status >= 5)) {
+            return res.status(409).send({ msg: 'Approved runs cannot be changed' });
+          }
+          if (statusRegression && !adminReset) {
+            return res.status(409).send({ msg: 'Run status cannot be moved backwards' });
+          }
+          if (scoringUpdate && (signedLock || endedLock)) {
+            return res.status(409).send({ msg: 'Scoring is locked after the run has ended' });
+          }
+
           if (run.tiles != null && run.tiles.constructor === Object) {
             // Handle dict as "sparse" array
             const { tiles } = run;
@@ -569,10 +611,6 @@ privateRouter.put('/:runid', access.of(lineRun, 'params.runid', ACCESSLEVELS.JUD
             if (run.nl.deadVictim != null) {
               dbRun.nl.deadVictim = run.nl.deadVictim ;
             }
-          }
-
-          if (run.status) {
-            if (dbRun.status > run.status && dbRun.status != 6) delete run.status;
           }
 
           const prevStatus = dbRun.status;
@@ -612,6 +650,16 @@ privateRouter.put('/:runid', access.of(lineRun, 'params.runid', ACCESSLEVELS.JUD
               err: err.message,
               msg: 'Could not save run',
             });
+          }
+
+          const reachedEnd = terminalState(dbRun);
+          const checkTerminal = dbRun.status >= 2 || run.status !== undefined ||
+            run.time !== undefined || run.rescueOrder !== undefined;
+          if (adminReset) {
+            dbRun.ended = false;
+          } else if (dbRun.status >= 3 || (checkTerminal && reachedEnd)) {
+            dbRun.ended = true;
+            if (reachedEnd && dbRun.status < 3) dbRun.status = 3;
           }
 
           if (prevStatus != dbRun.status) statusUpdate = 1;
