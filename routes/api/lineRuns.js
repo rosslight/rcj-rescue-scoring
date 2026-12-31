@@ -514,7 +514,6 @@ privateRouter.put('/:runid', access.of(lineRun, 'params.runid', ACCESSLEVELS.JUD
   delete run.field;
   delete run.score;
   delete run.ended;
-  delete run.lineDirection;
 
   // Read, change and save the run, again if another request saved it in between
   const update = function (retries) {
@@ -785,7 +784,7 @@ adminRouter.get('/scoresheet2', access.competition(ACCESSLEVELS.ADMIN, ['query.c
     {
       path: 'map',
       select:
-        'name height width length numberOfDropTiles finished startTile tiles indexCount victims EvacuationAreaLoPIndex',
+        'name height width length numberOfDropTiles finished startTile tiles indexCount victims EvacuationAreaLoPIndex lineDirection',
       populate: {
         path: 'tiles.tileType',
       },

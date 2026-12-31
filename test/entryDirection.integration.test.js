@@ -8,7 +8,6 @@ let models;
 let fixtures;
 let initRunData;
 let lineCourse;
-let roundsApi;
 let mapsApi;
 let runsApi;
 
@@ -19,17 +18,16 @@ before(async () => {
   const { lineRun } = require('../models/lineRun');
   models = { ...competition, lineMap, tileType, lineRun };
   await db.waitFor(() => tileType.findById('58cfd6549792e9313b1610e0').lean());
+  await db.waitFor(() => tileType.findOne({ image: 'corner.png' }).lean());
   fixtures = require('./helpers/fixtures');
   initRunData = require('../helper/initRunData');
   lineCourse = require('../helper/lineCourse');
 
-  roundsApi = await startApi('/api/rounds', guarded(require('../routes/api/rounds')));
   mapsApi = await startApi('/api/maps/line', guarded(require('../routes/api/lineMaps')));
   runsApi = await startApi('/api/runs/line', guarded(require('../routes/api/lineRuns')));
 });
 
 after(async () => {
-  if (roundsApi) await roundsApi.close();
   if (mapsApi) await mapsApi.close();
   if (runsApi) await runsApi.close();
   await db.stop();
@@ -51,9 +49,9 @@ function judge(comp) {
   };
 }
 
-async function setup(direction = 'DEFAULT') {
+async function setup() {
   const comp = await fixtures.createCompetition(`entry-direction-${Math.random()}`, '2026', '2024E');
-  const round = await models.round.create({ competition: comp._id, name: 'R1', lineDirection: direction });
+  const round = await models.round.create({ competition: comp._id, name: 'R1' });
   return { comp, round };
 }
 
@@ -61,17 +59,11 @@ function tileIndexes(map) {
   return Object.fromEntries(map.tiles.map((tile) => [`${tile.x},${tile.y}`, tile.index]));
 }
 
-async function createDirectionMap(comp, victims = { live: 0, dead: 0 }) {
+async function createDirectionMap(comp, victims = { live: 0, dead: 0 }, lineDirection = 'DEFAULT') {
   const [plain, end, cross] = await Promise.all([
     models.tileType.findOne({ gaps: 0, intersections: 0, seesaw: 0 }).lean(),
     models.tileType.findById('58cfd6549792e9313b1610e0').lean(),
-    models.tileType.create({
-      image: `test-cross-${Math.random()}.png`,
-      gaps: 0,
-      intersections: 1,
-      seesaw: 0,
-      paths: { top: 'bottom', right: 'left', bottom: 'top', left: 'right' },
-    }),
+    models.tileType.findOne({ image: 'corner.png' }).lean(),
   ]);
   const empty = { obstacles: 0, speedbumps: 0, rampPoints: false };
   const tiles = [
@@ -91,6 +83,7 @@ async function createDirectionMap(comp, victims = { live: 0, dead: 0 }) {
     length: 3,
     height: 1,
     indexCount: 3,
+    lineDirection,
     victims,
     EvacuationAreaLoPIndex: 0,
     startTile: { x: 0, y: 0, z: 0 },
@@ -100,83 +93,189 @@ async function createDirectionMap(comp, victims = { live: 0, dead: 0 }) {
   return { id: insertedId, originalIndexes: tileIndexes({ tiles }) };
 }
 
-test('round API validates and persists the Entry direction', async () => {
-  const { comp } = await setup();
-  roundsApi.setUser(admin(comp));
+async function mapPayload(id, lineDirection) {
+  const map = await models.lineMap.findById(id).lean();
+  return {
+    competition: map.competition,
+    tileSet: map.tileSet,
+    name: `${map.name}-api`,
+    length: map.length,
+    height: map.height,
+    width: map.width,
+    duration: map.duration,
+    lineDirection,
+    finished: map.finished,
+    startTile: map.startTile,
+    startTile2: map.startTile2,
+    tiles: map.tiles.map((tile) => ({ ...tile, tileType: tile.tileType._id || tile.tileType })),
+    victims: map.victims,
+    league: map.league,
+  };
+}
 
-  const created = await roundsApi.request('POST', '/api/rounds', {
-    competition: comp._id,
-    name: 'Direction round',
-    lineDirection: 'LEFT',
-  });
+test('map API persists direction while round and run schemas have no direction setting', async () => {
+  const { comp } = await setup();
+  assert.ok(models.lineMap.schema.path('lineDirection'));
+  assert.strictEqual(models.round.schema.path('lineDirection'), undefined);
+  assert.strictEqual(models.lineRun.schema.path('lineDirection'), undefined);
+
+  const round = await models.round.create({ competition: comp._id, name: 'No direction', lineDirection: 'LEFT' });
+  assert.strictEqual(round.toObject().lineDirection, undefined);
+
+  const source = await createDirectionMap(comp);
+  const payload = await mapPayload(source.id, 'LEFT');
+  mapsApi.setUser(admin(comp));
+  const created = await mapsApi.request('POST', '/api/maps/line', payload);
   assert.strictEqual(created.status, 201);
   const { id } = await created.json();
-  assert.strictEqual((await models.round.findById(id).lean()).lineDirection, 'LEFT');
+  assert.strictEqual((await models.lineMap.findById(id).lean()).lineDirection, 'LEFT');
 
-  const updated = await roundsApi.request('PUT', `/api/rounds/${id}`, { lineDirection: 'right' });
+  const updated = await mapsApi.request('PUT', `/api/maps/line/${id}`, { ...payload, lineDirection: 'RIGHT' });
   assert.strictEqual(updated.status, 200);
-  assert.strictEqual((await updated.json()).lineDirection, 'RIGHT');
-  assert.strictEqual((await models.round.findById(id).lean()).lineDirection, 'RIGHT');
+  assert.strictEqual((await models.lineMap.findById(id).lean()).lineDirection, 'RIGHT');
 
-  assert.strictEqual((await roundsApi.request('PUT', `/api/rounds/${id}`, { lineDirection: 'UP' })).status, 400);
-  assert.strictEqual((await models.round.findById(id).lean()).lineDirection, 'RIGHT');
-  assert.strictEqual((await roundsApi.request('POST', '/api/rounds', {
-    competition: comp._id,
-    name: 'Invalid direction',
-    lineDirection: 'UP',
-  })).status, 400);
+  const invalid = await mapsApi.request('PUT', `/api/maps/line/${id}`, { ...payload, lineDirection: 'UP' });
+  assert.strictEqual(invalid.status, 400);
+  assert.strictEqual((await models.lineMap.findById(id).lean()).lineDirection, 'RIGHT');
 });
 
-test('run initialization and map GET use the same direction and retain its snapshot', async () => {
-  const { comp, round } = await setup('LEFT');
-  const { id, originalIndexes } = await createDirectionMap(comp);
-
-  const run = await initRunData.initLine({
-    map: id,
-    round: { lineDirection: round.lineDirection },
-    started: false,
-    isNL: true,
-    nl: {},
-  }, '2024E');
-  assert.strictEqual(run.lineDirection, 'LEFT');
-  assert.deepStrictEqual(tileIndexes(run.map), {
+test('run initialization and judge maps use only the map direction', async () => {
+  const { comp } = await setup();
+  const { id, originalIndexes } = await createDirectionMap(comp, { live: 0, dead: 0 }, 'LEFT');
+  const leftIndexes = {
     '0,0': [0],
     '1,0': [1],
     '2,0': [],
     '1,-1': [2],
     '1,1': [],
-  });
-  assert.strictEqual(run.tiles[1].scoredItems[0].item, 'intersection');
+  };
+  const rightIndexes = {
+    '0,0': [0],
+    '1,0': [1],
+    '2,0': [],
+    '1,-1': [],
+    '1,1': [2],
+  };
 
-  mapsApi.setUser(admin(comp));
-  const leftResponse = await mapsApi.request('GET', `/api/maps/line/${id}?populate=true&direction=LEFT`);
-  assert.strictEqual(leftResponse.status, 200);
-  const leftMap = await leftResponse.json();
-  assert.deepStrictEqual(tileIndexes(leftMap), tileIndexes(run.map));
-
-  const defaultResponse = await mapsApi.request('GET', `/api/maps/line/${id}?populate=true&direction=DEFAULT`);
-  assert.strictEqual(defaultResponse.status, 200);
-  assert.deepStrictEqual(tileIndexes(await defaultResponse.json()), originalIndexes);
-
-  // A captured non-default direction wins if the round is subsequently changed.
-  const snapshot = await initRunData.initLine({
+  // Legacy run/round values are ignored; only the map controls the course.
+  const run = await initRunData.initLine({
     map: id,
     round: { lineDirection: 'RIGHT' },
-    lineDirection: run.lineDirection,
+    lineDirection: 'RIGHT',
     started: false,
     isNL: true,
     nl: {},
   }, '2024E');
-  assert.strictEqual(snapshot.lineDirection, 'LEFT');
-  assert.deepStrictEqual(tileIndexes(snapshot.map), tileIndexes(run.map));
+  assert.deepStrictEqual(tileIndexes(run.map), leftIndexes);
+  assert.strictEqual(run.tiles[1].scoredItems[0].item, 'intersection');
 
-  snapshot.started = true;
-  assert.strictEqual(await initRunData.initLine(snapshot, '2024E'), null);
-  assert.strictEqual(snapshot.lineDirection, 'LEFT');
+  mapsApi.setUser(admin(comp));
+  const directedResponse = await mapsApi.request('GET', `/api/maps/line/${id}?populate=true&applyDirection=true`);
+  assert.strictEqual(directedResponse.status, 200);
+  const directedMap = await directedResponse.json();
+  assert.strictEqual(directedMap.lineDirection, 'LEFT');
+  assert.deepStrictEqual(tileIndexes(directedMap), leftIndexes);
+
+  // The editor still receives the saved default course, not a directed overwrite.
+  const editorResponse = await mapsApi.request('GET', `/api/maps/line/${id}?populate=true`);
+  assert.strictEqual(editorResponse.status, 200);
+  assert.deepStrictEqual(tileIndexes(await editorResponse.json()), originalIndexes);
+
+  await models.lineMap.updateOne({ _id: id }, { lineDirection: 'DEFAULT' });
+  const defaultRun = await initRunData.initLine({ map: id, started: false, isNL: true, nl: {} }, '2024E');
+  assert.strictEqual(defaultRun.lineDirection, undefined);
+  assert.deepStrictEqual(tileIndexes(defaultRun.map), originalIndexes);
+
+  await models.lineMap.updateOne({ _id: id }, { lineDirection: 'RIGHT' });
+  const rightRun = await initRunData.initLine({ map: id, started: false, isNL: true, nl: {} }, '2024E');
+  assert.deepStrictEqual(tileIndexes(rightRun.map), rightIndexes);
+});
+
+async function renderScoreSheet(run) {
+  const { PassThrough } = require('stream');
+  const scoreSheet = require('../helper/scoreSheetPDFLine2');
+  const res = new PassThrough();
+  res.setHeader = () => {};
+  const chunks = [];
+  const completed = new Promise((resolve, reject) => {
+    res.on('data', (chunk) => chunks.push(chunk));
+    res.on('end', () => resolve(Buffer.concat(chunks)));
+    res.on('error', reject);
+  });
+  await scoreSheet.generateScoreSheet(res, [run]);
+  const pdf = await completed;
+  assert.strictEqual(pdf.subarray(0, 4).toString(), '%PDF');
+}
+
+test('scoresheet rendering uses the map direction for its course indices', async () => {
+  const { comp } = await setup();
+  const { id, originalIndexes } = await createDirectionMap(comp, { live: 0, dead: 0 }, 'LEFT');
+  const map = await models.lineMap.findById(id).populate('tiles.tileType').lean();
+  const run = {
+    _id: '000000000000000000000000',
+    competition: { name: 'Test', logo: '', leagues: [{ league: 'LineNL', rule: '2024E' }] },
+    team: { name: '', teamCode: '', league: 'LineNL' },
+    startTime: null,
+    round: { name: '' },
+    field: { name: '' },
+    map,
+    noQR: true,
+  };
+
+  await renderScoreSheet(run);
+  assert.deepStrictEqual(tileIndexes(map), {
+    '0,0': [0], '1,0': [1], '2,0': [], '1,-1': [2], '1,1': [],
+  });
+
+  map.lineDirection = 'RIGHT';
+  await renderScoreSheet(run);
+  assert.deepStrictEqual(tileIndexes(map), {
+    '0,0': [0], '1,0': [1], '2,0': [], '1,-1': [], '1,1': [2],
+  });
+
+  map.lineDirection = 'DEFAULT';
+  await renderScoreSheet(run);
+  assert.deepStrictEqual(tileIndexes(map), originalIndexes);
+});
+
+test('database scoresheet queries retain and apply the map direction', async () => {
+  const { comp, round } = await setup();
+  const { id: map } = await createDirectionMap(comp, { live: 0, dead: 0 }, 'LEFT');
+  const [field, team] = await Promise.all([
+    models.field.create({ competition: comp._id, name: 'F1' }),
+    models.team.create({ competition: comp._id, name: 'T1', league: 'LineNL' }),
+  ]);
+  runsApi.setUser(admin(comp));
+  const created = await runsApi.request('POST', '/api/runs/line', {
+    competition: comp._id, round: round._id, field: field._id, team: team._id, map,
+  });
+  assert.strictEqual(created.status, 201);
+  const { id } = await created.json();
+
+  const scoreSheet = require('../helper/scoreSheetPDFLine2');
+  const original = scoreSheet.generateScoreSheet;
+  let captured;
+  scoreSheet.generateScoreSheet = async function (res, runs) {
+    captured = runs;
+    return original.call(this, res, runs);
+  };
+  try {
+    const response = await runsApi.request('GET', `/api/runs/line/scoresheet2?run=${id}`);
+    assert.strictEqual(response.status, 200);
+    assert.match(response.headers.get('content-type'), /application\/pdf/);
+  } finally {
+    scoreSheet.generateScoreSheet = original;
+  }
+
+  assert.strictEqual(captured.length, 1);
+  assert.strictEqual(captured[0].map.lineDirection, 'LEFT');
+  assert.deepStrictEqual(tileIndexes(captured[0].map), {
+    '0,0': [0], '1,0': [1], '2,0': [], '1,-1': [2], '1,1': [],
+  });
 });
 
 test('the final Entry rescue ends the run even without a client status-3 request', async () => {
-  const { comp, round } = await setup('LEFT');
+  const { comp, round } = await setup();
   const { id: map } = await createDirectionMap(comp, { live: 1, dead: 1 });
   const [field, team] = await Promise.all([
     models.field.create({ competition: comp._id, name: 'F1' }),

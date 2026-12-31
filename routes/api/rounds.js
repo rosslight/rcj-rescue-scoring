@@ -29,28 +29,6 @@ publicRouter.get('/:roundid', access.of(competitiondb.round, 'params.roundid', A
   query.doIdQuery(req, res, id, '', competitiondb.round);
 });
 
-adminRouter.put('/:roundid', access.of(competitiondb.round, 'params.roundid', ACCESSLEVELS.ADMIN), function (req, res, next) {
-  const id = req.params.roundid;
-  if (!ObjectId.isValid(id)) return next();
-
-  const lineDirection = String(req.body.lineDirection || 'DEFAULT').toUpperCase();
-  if (!['DEFAULT', 'LEFT', 'RIGHT'].includes(lineDirection)) {
-    return res.status(400).send({ msg: 'Direction must be DEFAULT, LEFT or RIGHT' });
-  }
-  competitiondb.round.findByIdAndUpdate(
-    id,
-    { lineDirection },
-    { new: true, runValidators: true }
-  ).exec(function (err, round) {
-    if (err) {
-      logger.error(err);
-      return res.status(400).send({ msg: 'Could not update round', err: err.message });
-    }
-    if (!round) return res.status(404).send({ msg: 'Round not found' });
-    res.status(200).send(round);
-  });
-});
-
 adminRouter.delete('/:roundid', access.of(competitiondb.round, 'params.roundid', ACCESSLEVELS.ADMIN), function (req, res, next) {
   const id = req.params.roundid;
 
@@ -74,8 +52,7 @@ adminRouter.post('/', access.competition(ACCESSLEVELS.ADMIN, 'body.competition')
 
   const newRound = new competitiondb.round({
     name: round.name,
-    competition: round.competition,
-    lineDirection: round.lineDirection || 'DEFAULT'
+    competition: round.competition
   });
 
   newRound.save(function (err, data) {

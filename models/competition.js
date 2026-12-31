@@ -286,9 +286,7 @@ const roundSchema = new Schema({
     required: true,
     index   : true
   },
-  name       : {type: String, required: true},
-  // Announced intersection direction for the 2024 Rescue Line Entry rules.
-  lineDirection: {type: String, enum: ['DEFAULT', 'LEFT', 'RIGHT'], default: 'DEFAULT'}
+  name       : {type: String, required: true}
 })
 
 roundSchema.pre('save', function (next) {

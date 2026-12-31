@@ -1,6 +1,6 @@
 const logger = require('../config/logger').mainLogger;
 const { lineMap } = require('../models/lineMap');
-const { normalizeDirection, applyEntryDirection } = require('./lineCourse');
+const { applyEntryDirection } = require('./lineCourse');
 
 module.exports.initLine = async function (run, rule, scored = false) {
   if (run.started) return null;
@@ -12,10 +12,7 @@ module.exports.initLine = async function (run, rule, scored = false) {
   
   if (map) {
     if (rule == '2024E') {
-      const snapshot = normalizeDirection(run.lineDirection);
-      const roundDirection = normalizeDirection(run.round && run.round.lineDirection);
-      const direction = snapshot != 'DEFAULT' ? snapshot : roundDirection;
-      run.lineDirection = applyEntryDirection(map, direction);
+      applyEntryDirection(map, map.lineDirection);
     }
 
     let checkPointCount = 0;

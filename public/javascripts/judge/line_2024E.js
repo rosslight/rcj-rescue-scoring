@@ -270,7 +270,6 @@ app.controller('ddController', ['$scope', '$uibModal', '$log', '$timeout', '$htt
       $scope.showedUp = response.data.showedUp;
       $scope.started = response.data.started;
       $scope.round = response.data.round.name;
-      $scope.lineDirection = response.data.lineDirection || response.data.round.lineDirection || 'DEFAULT';
       $scope.team = response.data.team;
       $scope.league = response.data.team.league;
       $scope.competition = response.data.competition;
@@ -298,8 +297,9 @@ app.controller('ddController', ['$scope', '$uibModal', '$log', '$timeout', '$htt
       }
 
       // Get the map
-      $http.get("/api/maps/line/" + response.data.map + "?populate=true&direction=" + $scope.lineDirection).then(function (response) {
+      $http.get("/api/maps/line/" + response.data.map + "?populate=true&applyDirection=true").then(function (response) {
         console.log(response);
+        $scope.lineDirection = response.data.lineDirection || 'DEFAULT';
         $scope.height = response.data.height;
 
         $scope.width = response.data.width;

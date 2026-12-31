@@ -164,6 +164,15 @@ block main_content
                   button.btn-spin(type='button', ng-click="deadV = deadV + 1")
                     i.fas.fa-plus
 
+              //- Announced intersection direction used for scoring and course output
+              .time-capsule(ng-class="{'expanded': showDirectionSetting}", ng-click="showDirectionSetting = !showDirectionSetting", uib-tooltip='Entry direction')
+                .time-capsule-icon
+                  i.fas.fa-directions
+                .time-capsule-label
+                  span(ng-if="showDirectionSetting") Entry direction
+                .dimension-spinner(ng-show="showDirectionSetting", ng-click="$event.stopPropagation()")
+                  select.spinner-input(ng-model='lineDirection', ng-options='direction.value as direction.label for direction in directionOptions', aria-label='Entry direction', style='min-width: 120px;')
+
               //- Time Capsule
               .time-capsule(ng-class="{'expanded': showTimeSetting}", ng-click="showTimeSetting = !showTimeSetting", uib-tooltip='{{"admin.lineMapEditor.duration" | translate}}: {{duration}}s')
                 .time-capsule-icon

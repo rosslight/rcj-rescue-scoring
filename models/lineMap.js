@@ -42,6 +42,8 @@ const lineMapSchema = new Schema({
   width            : {type: Number, integer: true, required: true, min: 1},
   length           : {type: Number, integer: true, required: true, min: 1},
   duration         : {type: Number, integer: true, min: 0, max: 480, default: 480},
+  // Announced intersection direction for the 2024 Rescue Line Entry rules.
+  lineDirection    : {type: String, enum: ['DEFAULT', 'LEFT', 'RIGHT'], default: 'DEFAULT'},
   indexCount       : {type: Number, integer: true, min: 1},
   EvacuationAreaLoPIndex : {type: Number, default:0},
   tiles            : [{

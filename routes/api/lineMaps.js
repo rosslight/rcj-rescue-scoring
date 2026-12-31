@@ -13,7 +13,7 @@ const { tileType } = require('../../models/lineMap');
 const { tileSet } = require('../../models/lineMap');
 const logger = require('../../config/logger').mainLogger;
 const initRun = require('../../helper/initRunData');
-const { normalizeDirection, applyEntryDirection } = require('../../helper/lineCourse');
+const { applyEntryDirection } = require('../../helper/lineCourse');
 const scoreCalculator = require('../../helper/scoreCalculator');
 const lineSSR = require('../../helper/lineSSR');
 const lineMapPDF = require('../../helper/lineMapPDF');
@@ -116,6 +116,7 @@ adminRouter.post('/', access.competition(ACCESSLEVELS.ADMIN, 'body.competition')
     height: map.height,
     width: map.width,
     length: map.length,
+    lineDirection: map.lineDirection || 'DEFAULT',
     tiles,
     startTile: {
       x: map.startTile.x,
@@ -159,12 +160,11 @@ publicRouter.get('/:map', access.of(lineMap, 'params.map', ACCESSLEVELS.VIEW, { 
   }
 
   const query = lineMap.findById(id);
-  const directionRequested = req.query.direction !== undefined;
-  const direction = normalizeDirection(req.query.direction);
-  if ((req.query.populate !== undefined && req.query.populate) || directionRequested) {
+  const applyDirection = req.query.applyDirection == 'true';
+  if ((req.query.populate !== undefined && req.query.populate) || applyDirection) {
     query.populate('tiles.tileType', '-__v');
   }
-  if (directionRequested) query.populate('competition', 'leagues');
+  if (applyDirection) query.populate('competition', 'leagues');
 
   query.lean().exec(function (err, data) {
     if (err) {
@@ -174,9 +174,9 @@ publicRouter.get('/:map', access.of(lineMap, 'params.map', ACCESSLEVELS.VIEW, { 
         err: err.message,
       });
     } else {
-      if (data && directionRequested) {
+      if (data && applyDirection) {
         const league = data.competition && (data.competition.leagues || []).find((l) => l.league == data.league);
-        if (league && league.rule == '2024E') applyEntryDirection(data, direction);
+        if (league && league.rule == '2024E') applyEntryDirection(data, data.lineDirection);
         if (data.competition && data.competition._id) data.competition = data.competition._id;
       }
       res.status(200).send(data);
@@ -219,8 +219,7 @@ adminRouter.get('/:map/maxScore', access.of(lineMap, 'params.map', ACCESSLEVELS.
           isNL: data.league == "LineNL",
           nl: {},
           exitBonus: true,
-          evacuationZoneExit: true,
-          lineDirection: normalizeDirection(req.query.direction)
+          evacuationZoneExit: true
         }, rule, true
       )
       res.status(200).send(scoreCalculator.calculateScore(run));

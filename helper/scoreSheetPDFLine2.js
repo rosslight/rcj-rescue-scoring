@@ -11,6 +11,7 @@ require('fs')
   });
 
 const lineSSR = require('./lineSSR');
+const { applyEntryDirection } = require('./lineCourse');
 const fs = require('fs');
 const path = require('path');
 
@@ -29,13 +30,16 @@ async function ensureMapImages(runs) {
       const id = run.map._id ? String(run.map._id) : null;
       const file = id && /^[0-9a-f]{24}$/i.test(id) ? path.join(tmpDir, `${id}.png`) : null;
       const mapKey = id || `inline-${runs.indexOf(run)}`;
-      if (!images.has(mapKey)) {
-        let rule = '2026';
-        if (run.competition && run.competition.leagues && run.team) {
-          const league = run.competition.leagues.find((l) => l.league == run.team.league);
-          if (league) rule = league.rule;
-        }
+      let rule = '2026';
+      if (run.competition && run.competition.leagues && run.team) {
+        const league = run.competition.leagues.find((l) => l.league == run.team.league);
+        if (league) rule = league.rule;
+      }
+      // The scoresheet lays out elements from these same indices, so apply the
+      // map's direction before both its image and its scoring-course layout.
+      if (rule == '2024E') applyEntryDirection(run.map, run.map.lineDirection);
 
+      if (!images.has(mapKey)) {
         run.mapImageBuffer = await lineSSR.generatePNG(run.map, rule);
         images.set(mapKey, run.mapImageBuffer);
         if (file) fs.writeFileSync(file, run.mapImageBuffer);

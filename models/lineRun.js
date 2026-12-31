@@ -91,9 +91,7 @@ const lineRunSchema = new Schema({
       identified: {type: Boolean, default: false}
     }]
   },
-  isNL: {type: Boolean, default: false},
-  // Snapshot of the round's announced direction when the Entry course is initialized.
-  lineDirection: {type: String, enum: ['DEFAULT', 'LEFT', 'RIGHT'], default: 'DEFAULT'}
+  isNL: {type: Boolean, default: false}
 });
 
 lineRunSchema.pre('validate', function (next) {

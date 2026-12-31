@@ -85,8 +85,9 @@ test('line 2027 score sheet and map images accept the 2027 rule', async () => {
   await expectFile(await lineApi.request('POST', '/api/maps/line/map-image-png', { ...map, rule: '2027' }), 'png', PNG);
 });
 
-test('line 2024E map images accept the 2024E rule', async () => {
+test('line 2024E score sheet and map images accept the 2024E rule', async () => {
   const map = await lineEditorMap('LineNL', '2026', '2024E');
+  await expectFile(await lineApi.request('POST', '/api/maps/line/scoresheet', { ...map, rule: '2024E' }), 'pdf', PDF);
   await expectFile(await lineApi.request('POST', '/api/maps/line/map-image-pdf', { ...map, rule: '2024E' }), 'pdf', PDF);
   await expectFile(await lineApi.request('POST', '/api/maps/line/map-image-png', { ...map, rule: '2024E' }), 'png', PNG);
 });

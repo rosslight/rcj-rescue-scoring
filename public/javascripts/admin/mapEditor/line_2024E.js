@@ -120,6 +120,12 @@ app.controller('LineEditorController', ['$scope', '$rootScope', '$uibModal', '$l
     $scope.width = 1;
     $scope.length = 1;
     $scope.duration = 480;
+    $scope.lineDirection = 'DEFAULT';
+    $scope.directionOptions = [
+        { value: 'DEFAULT', label: 'Map default' },
+        { value: 'LEFT', label: 'Left' },
+        { value: 'RIGHT', label: 'Right' }
+    ];
     $scope.liveV = 2;
     $scope.deadV = 1;
     $scope.name = "Awesome Testbana";
@@ -160,6 +166,7 @@ app.controller('LineEditorController', ['$scope', '$rootScope', '$uibModal', '$l
                 $scope.width = response.data.width;
                 $scope.length = response.data.length;
                 $scope.duration = response.data.duration || 480;
+                $scope.lineDirection = response.data.lineDirection || 'DEFAULT';
                 $scope.name = response.data.name;
                 $scope.finished = response.data.finished;
                 $scope.liveV = response.data.victims.live;
@@ -450,7 +457,9 @@ app.controller('LineEditorController', ['$scope', '$rootScope', '$uibModal', '$l
             startTile2: $scope.startTile2,
             tiles: tiles
         };
-        let result = pathFinder(map);
+        // The editor always saves the encoded default course. The map's announced
+        // direction is applied when scoring and rendering the course for a run.
+        let result = pathFinder(map, 'DEFAULT');
 
         for(let i in result.tiles){
             $scope.tiles[i] = result.tiles[i];
@@ -793,6 +802,7 @@ app.controller('LineEditorController', ['$scope', '$rootScope', '$uibModal', '$l
             height: $scope.height,
             width: $scope.width,
             duration: $scope.duration,
+            lineDirection: $scope.lineDirection,
             finished: $scope.finished,
             startTile: $scope.startTile,
             startTile2: $scope.startTile2,
@@ -832,6 +842,7 @@ app.controller('LineEditorController', ['$scope', '$rootScope', '$uibModal', '$l
             height: $scope.height,
             width: $scope.width,
             length: $scope.length,
+            lineDirection: $scope.lineDirection,
             tiles: $scope.tiles,
             startTile: $scope.startTile,
             startTile2: $scope.startTile2,
@@ -908,6 +919,7 @@ app.controller('LineEditorController', ['$scope', '$rootScope', '$uibModal', '$l
             height: $scope.height,
             width: $scope.width,
             duration: $scope.duration,
+            lineDirection: $scope.lineDirection,
             finished: $scope.finished,
             startTile: $scope.startTile,
             startTile2: $scope.startTile2,
@@ -972,6 +984,7 @@ app.controller('LineEditorController', ['$scope', '$rootScope', '$uibModal', '$l
             height: $scope.height,
             width: $scope.width,
             duration: $scope.duration,
+            lineDirection: $scope.lineDirection,
             finished: $scope.finished,
             startTile: $scope.startTile,
             startTile2: $scope.startTile2,
@@ -1057,6 +1070,7 @@ app.controller('LineEditorController', ['$scope', '$rootScope', '$uibModal', '$l
                 $scope.width = data.width;
                 $scope.length = data.length;
                 $scope.duration = data.duration || 480;
+                $scope.lineDirection = data.lineDirection || 'DEFAULT';
                 $scope.name = data.name;
                 $scope.finished = data.finished;
 

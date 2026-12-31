@@ -49,13 +49,10 @@ block main_content
           thead
             tr
               th {{"common.name" | translate}}
-              th(ng-if='entryDirectionEnabled') Entry direction
               th(style="width: 120px;") {{"common.operation" | translate}}
           tbody
             tr(ng-repeat='round in rounds')
               td(ng-bind='round.name')
-              td(ng-if='entryDirectionEnabled')
-                select.form-control(ng-model='round.lineDirection' ng-options='direction.value as direction.label for direction in directionOptions' ng-change='updateDirection(round)' aria-label='Entry intersection direction')
               td
                 .btn-table-group
                   .btn-table-action.danger(ng-click='removeRound(round)' uib-tooltip='{{"common.delete" | translate}}')
