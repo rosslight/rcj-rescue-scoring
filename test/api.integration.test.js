@@ -219,11 +219,12 @@ describe('line runs', () => {
     assert.strictEqual(stored.score, 55);
   });
 
-  test('PUT scores 2024E rescue order without additive victims or a start award', async () => {
+  test('PUT scores the 2024E start and rescue order without additive victims', async () => {
     lineApi.setUser(admin);
     const run = await createLineRun('LineNL', '2026', '2024E');
     const res = await lineApi.request('PUT', `/api/runs/line/${run}`, {
       tiles: gapScored,
+      showedUp: true,
       rescueOrder: [{ victimType: 'LIVE' }, { victimType: 'DEAD' }],
       nl: {
         liveVictim: [{ found: true, identified: true }, { found: true, identified: true }],
@@ -232,10 +233,10 @@ describe('line runs', () => {
     });
     assert.strictEqual(res.status, 200);
     const stored = await models.lineRun.findById(run).lean();
-    // gap 10, no start award; LIVE x1.4 followed by DEAD x1.4
-    assert.strictEqual(stored.raw_score, 10);
+    // gap 10 + start 5; LIVE x1.4 followed by DEAD x1.4
+    assert.strictEqual(stored.raw_score, 15);
     assert.strictEqual(stored.multiplier, 1.4 ** 2);
-    assert.strictEqual(stored.score, 20);
+    assert.strictEqual(stored.score, 29);
     assert.strictEqual(stored.rescueOrder.length, 2);
   });
 

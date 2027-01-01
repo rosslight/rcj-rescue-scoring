@@ -218,6 +218,7 @@ adminRouter.get('/:map/maxScore', access.of(lineMap, 'params.map', ACCESSLEVELS.
           map: id,
           isNL: data.league == "LineNL",
           nl: {},
+          showedUp: rule == '2024E',
           exitBonus: true,
           evacuationZoneExit: true
         }, rule, true

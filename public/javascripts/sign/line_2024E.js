@@ -150,21 +150,19 @@ app.controller('ddController', ['$scope', '$uibModal', '$log', '$timeout', '$htt
                     let tmp = {
                         dis: 1,
                         status: $scope.showedUp,
-                        point: 0
+                        point: $scope.showedUp ? 5 : 0
                     }
                     $scope.checkPointDistance.push(tmp);
                     let prevCheckPoint = 0;
-                    let j = 0;
                     for (let i in $scope.stiles) {
                         if ($scope.isCheckPoint($scope.stiles[i])) {
                             let tmp = {
                                 dis: i - prevCheckPoint,
                                 status: $scope.stiles[i].scoredItems[findItem("checkpoint", $scope.stiles[i].scoredItems)].scored,
-                                point: (i - prevCheckPoint) * $scope.stiles[i].scoredItems[findItem("checkpoint", $scope.stiles[i].scoredItems)].scored * $scope.LoPsCountPoint($scope.LoPs[j])
+                                point: 5 * $scope.stiles[i].scoredItems[findItem("checkpoint", $scope.stiles[i].scoredItems)].scored
                             }
                             $scope.checkPointDistance.push(tmp);
                             prevCheckPoint = i;
-                            j++;
                         }
                     }
                     let finalDis = $scope.stiles.length - 1 - prevCheckPoint;
@@ -231,11 +229,10 @@ app.controller('ddController', ['$scope', '$uibModal', '$log', '$timeout', '$htt
                 let tmp = {
                     dis: 1,
                     status: $scope.showedUp,
-                    point: 0
+                    point: $scope.showedUp ? 5 : 0
                 }
                 $scope.checkPointDistance.push(tmp);
                 let prevCheckPoint = 0;
-                let j = 0;
                 for (let i in $scope.stiles) {
                     if ($scope.isCheckPoint($scope.stiles[i])) {
                         marker[i] = checkPointNumber;
@@ -244,11 +241,10 @@ app.controller('ddController', ['$scope', '$uibModal', '$log', '$timeout', '$htt
                         let tmp = {
                             dis: i - prevCheckPoint,
                             status: $scope.stiles[i].scoredItems[findItem("checkpoint", $scope.stiles[i].scoredItems)].scored,
-                            point: (i - prevCheckPoint) * $scope.stiles[i].scoredItems[findItem("checkpoint", $scope.stiles[i].scoredItems)].scored * $scope.LoPsCountPoint($scope.LoPs[j])
+                            point: 5 * $scope.stiles[i].scoredItems[findItem("checkpoint", $scope.stiles[i].scoredItems)].scored
                         }
                         $scope.checkPointDistance.push(tmp);
                         prevCheckPoint = i;
-                        j++;
                     }
                 }
                 let finalDis = $scope.stiles.length - 1 - prevCheckPoint;
@@ -348,13 +344,6 @@ app.controller('ddController', ['$scope', '$uibModal', '$log', '$timeout', '$htt
         if (m == 1) return '#ccc';
         if (zoneType == "RED") return '#ffc1ff';
         return '#e0ffc1';
-    }
-
-    $scope.LoPsCountPoint = function (n) {
-        if (n == 0) return 5;
-        if (n == 1) return 3;
-        if (n == 2) return 1;
-        return 0;
     }
 
     $scope.checkTotal = function () {

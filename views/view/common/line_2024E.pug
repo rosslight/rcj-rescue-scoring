@@ -51,8 +51,8 @@ section.rv-card.rv-map#rv-items
           span.rv-evac-victim(ng-repeat='v in victim_list track by $index')
             img(ng-src="{{v.victimType == 'LIVE' ? '/images/liveVictim.png' : '/images/deadVictim.png'}}" alt='{{v.victimType}}')
 
-//- Checkpoints and LoPs together: a section's checkpoint points are its tiles times the
-//- points per tile, and those depend on the LoPs in the section
+//- The start field and each reached checkpoint award a flat 5 points. LoPs are
+//- still shown for restarts and rescue multipliers, but do not reduce these awards.
 section.rv-card.rv-course#rv-checkpoints
   .rv-card-header
     i.fas.fa-flag-checkered
@@ -61,16 +61,8 @@ section.rv-card.rv-course#rv-checkpoints
       i.fas.fa-step-forward
       | {{sum(LoPs)}} {{'common.times' | translate}}
     span.rv-header-total {{checkTotal()}} {{'common.point' | translate}}
-  //- Points per tile for each number of LoPs in a section
-  .rv-rates
-    span.rv-rates-title {{'line.view.perTile' | translate}}
-    span.rv-rate(ng-repeat='n in [0, 1, 2, 3]')
-      span.rv-lop-count(ng-class="{'is-zero': !n}")
-        i.fas.fa-step-forward
-        | {{n}}{{$last ? '+' : ''}}
-      | {{LoPsCountPoint(n)}} {{'common.point' | translate}}
-  //- The course from start to goal: a dot per checkpoint (reached or not) with the points
-  //- scored there, and between the dots the section's LoPs and its tiles × points per tile
+  //- The course from start to goal: a dot per checkpoint (reached or not) with its
+  //- flat award, and between the dots the section's distance and LoPs
   .rv-track
     .rv-track-seg(ng-repeat-start='cp in checkPointDistance track by $index' ng-if='!$first' ng-class="{'is-ok': cp.status, 'is-evac': $index - 1 == EvacuationAreaLoPIndex}")
       .rv-seg-line
@@ -78,7 +70,7 @@ section.rv-card.rv-course#rv-checkpoints
         span.rv-lop-count(ng-class="{'is-zero': !LoPs[$index-1]}" title="{{'common.lops' | translate}}")
           i.fas.fa-step-forward
           | {{LoPs[$index-1]}}
-        span.rv-seg-calc {{cp.dis}} {{'common.tile' | translate}} × {{LoPsCountPoint(LoPs[$index-1])}}
+        span.rv-seg-calc {{cp.dis}} {{'common.tile' | translate}}
         span.rv-sec.rv-sec-evac(ng-if='$index - 1 == EvacuationAreaLoPIndex' title="{{'line.view.evacuation' | translate}}")
           i.fas.fa-ambulance
           | {{'line.view.evacuationShort' | translate}}

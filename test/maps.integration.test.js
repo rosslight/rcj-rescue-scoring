@@ -62,9 +62,9 @@ test('line 2024E: maxScore uses intersections, one whole ramp and rescue multipl
   const comp = await fixtures.createCompetition('line-2024E', '2026', '2024E');
   const { id, intersections } = await fixtures.createLineMap(comp, 'LineNL', { trailingHorizontal: true });
   const result = await maxScore(lineApi, 'line', id);
-  // gap 10 + obstacle 20 + intersections + checkpoint 15 + one whole ramp 10;
-  // no start or goal-exit award. Two live rescues then one dead rescue give 1.4^3.
-  const raw = 55 + 10 * intersections;
+  // gap 10 + obstacle 20 + intersections + checkpoint 5 + one whole ramp 10 + start 5;
+  // no goal-exit award. Two live rescues then one dead rescue give 1.4^3.
+  const raw = 50 + 10 * intersections;
   assert.strictEqual(result.raw_score, raw);
   assert.strictEqual(result.score, Math.round(raw * 1.4 ** 3));
 });

@@ -139,7 +139,7 @@ module.exports.initLine = async function (run, rule, scored = false) {
           run.tiles[i].scoredItems.push(hazardItem(m, 'ramp', pass, i, scored, 1))
         }
 
-        // CheckPoint (the 2024 Entry start tile is already an implicit checkpoint)
+        // CheckPoint (the 2024 Entry start tile uses showedUp for its own flat award)
         if (m.checkPoint && !(rule == '2024E' && i == 0)) {
           run.tiles[i].scoredItems.push({
             item: "checkpoint",

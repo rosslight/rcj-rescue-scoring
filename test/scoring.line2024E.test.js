@@ -1,4 +1,5 @@
-// Rescue Line Entry 2024 scoring, hand-calculated from the local LineEntryRules2024.pdf.
+// Rescue Line Entry 2024 scoring. Start/checkpoint awards follow the requested flat-5
+// clarification; the other values are hand-calculated from local LineEntryRules2024.pdf.
 const test = require('node:test');
 const assert = require('node:assert');
 
@@ -20,7 +21,7 @@ function baseRun(overrides = {}) {
   };
 }
 
-test('2024E: every hazard and checkpoint uses the local 2024 values', () => {
+test('2024E: hazards use the local values and start/checkpoint awards are flat 5', () => {
   const result = line2024E.calculateLineScore(baseRun({
     showedUp: true,
     exitBonus: true, // no goal-exit award exists in these rules
@@ -32,15 +33,16 @@ test('2024E: every hazard and checkpoint uses the local 2024 values', () => {
       tile(item('obstacle', true, 2)), // 40
       tile(item('ramp', true, 3)), // 10 for the whole ramp, not per inclined tile
       tile(item('seesaw', true, 2)), // 40
-      tile(item('checkpoint')), // 7 tiles x 5 = 35
+      tile(item('checkpoint')), // flat 5, regardless of the 7 tiles since the start
     ],
     nl: {
       liveVictim: [{ found: true, identified: true }],
       deadVictim: [{ found: true, identified: true }],
     }, // additive 2026E victim awards must not leak into 2024E
   }));
-  assert.strictEqual(result.raw_score, 165);
-  assert.strictEqual(result.score, 165);
+  // hazards 130 + checkpoint 5 + start 5
+  assert.strictEqual(result.raw_score, 140);
+  assert.strictEqual(result.score, 140);
   assert.strictEqual(result.multiplier, 1);
 });
 
@@ -81,18 +83,25 @@ test('2024E: a ramp scores once on the horizontal tile after it', () => {
   assert.strictEqual(separateRamps.raw_score, 20);
 });
 
-test('2024E: checkpoint points decrease to zero after the third attempt', () => {
-  const secondAttempt = line2024E.calculateLineScore(baseRun({
-    LoPs: [1, 0],
-    tiles: [tile(), tile(), tile(item('checkpoint'))],
+test('2024E: start and reached checkpoints award flat 5 regardless of distance or LoPs', () => {
+  const result = line2024E.calculateLineScore(baseRun({
+    showedUp: true,
+    LoPs: [3, 4, 5],
+    tiles: [
+      tile(), tile(), tile(item('checkpoint')),
+      tile(), tile(), tile(), tile(item('checkpoint')),
+      tile(item('checkpoint', false)),
+    ],
   }));
-  assert.strictEqual(secondAttempt.raw_score, 6); // 2 tiles x 3
+  // start 5 + two reached checkpoints 5 + 5; distance, LoPs and the
+  // unreached checkpoint do not change the award
+  assert.strictEqual(result.raw_score, 15);
 
-  const fourthAttempt = line2024E.calculateLineScore(baseRun({
-    LoPs: [3, 0],
-    tiles: [tile(), tile(), tile(item('checkpoint'))],
+  const notStarted = line2024E.calculateLineScore(baseRun({
+    LoPs: [0],
+    tiles: [],
   }));
-  assert.strictEqual(fourthAttempt.raw_score, 0);
+  assert.strictEqual(notStarted.raw_score, 0);
 });
 
 test('2024E: dead-only rescue earns 1.25 and dead after one live rescue earns 1.4', () => {
@@ -139,7 +148,7 @@ test('2024E: evacuation-zone LoPs deduct 0.05 per multiplier with a 1.25 floor',
   assert.strictEqual(floored.score, 16);
 });
 
-test('2024E: no start, goal-exit, or additive found/identified awards are inherited', () => {
+test('2024E: start awards 5, but goal-exit and additive found/identified awards are not inherited', () => {
   const result = line2024E.calculateLineScore(baseRun({
     showedUp: true,
     exitBonus: true,
@@ -148,7 +157,7 @@ test('2024E: no start, goal-exit, or additive found/identified awards are inheri
       deadVictim: [{ found: true, identified: true }],
     },
   }));
-  assert.strictEqual(result.raw_score, 0);
-  assert.strictEqual(result.score, 0);
+  assert.strictEqual(result.raw_score, 5);
+  assert.strictEqual(result.score, 5);
   assert.strictEqual(result.multiplier, 1);
 });

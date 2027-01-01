@@ -7,10 +7,9 @@ const logger = require('../../config/logger').mainLogger;
  */
 module.exports.calculateLineScore = function (run) {
   try {
-    let score = 0;
+    // The start field awards 5 points once the robot has started.
+    let score = run.showedUp ? 5 : 0;
     let multiplier = 1.0;
-    let lastCheckPointTile = 0;
-    let checkPointCount = 0;
     const seenHazards = new Set();
     const hazardTypes = new Set(['gap', 'speedbump', 'intersection', 'obstacle', 'ramp', 'seesaw']);
 
@@ -38,12 +37,9 @@ module.exports.calculateLineScore = function (run) {
         }
         switch (scoredItem.item) {
           case 'checkpoint':
-            const tileCount = i - lastCheckPointTile;
-            score +=
-              Math.max(tileCount * (5 - 2 * run.LoPs[checkPointCount]), 0) *
-              scoredItem.scored;
-            lastCheckPointTile = i;
-            checkPointCount++;
+            // Every reached checkpoint awards a flat 5 points, independent of
+            // the distance from the previous checkpoint and the section's LoPs.
+            score += 5 * scoredItem.scored;
             break;
           case 'gap':
             // One award per tile, regardless of the number of gaps
